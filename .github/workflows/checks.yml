@@ -1,0 +1,22 @@
+name: Viewer checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  viewer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check camera track, local links, stream hashes and video seeking
+        run: python3 -m unittest discover -s tests -v
+      - name: Parse browser scripts
+        run: |
+          while IFS= read -r -d '' file; do
+            node --input-type=module --check < "$file"
+          done < <(find web -name '*.js' -print0)

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#17252a">
+<title>Duna — Parliament</title><link rel="icon" href="data:,">
+<style>:root{font:15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#fff9ee;background:#1c262c;--ink:#ffe3a2;--edge:clamp(20px,3.9vw,74px);--serif:Baskerville,"Iowan Old Style",Georgia,serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+canvas,#load,#ui{position:fixed;inset:0;width:100%;height:100%}
+#weatherLayer,#ui{pointer-events:none}#ui{background:linear-gradient(#071b2f72,transparent 21%,transparent 70%,#03111cca);text-shadow:0 1px 6px #0b1c2f80;transition:opacity .24s}
+#city{cursor:grab;touch-action:none;outline:none}#city:active{cursor:grabbing}
+.hidden #ui{opacity:0;visibility:hidden}
+header,footer{position:absolute;left:calc(var(--edge) + env(safe-area-inset-left));right:calc(var(--edge) + env(safe-area-inset-right));display:flex;align-items:center;justify-content:space-between}
+header{top:calc(4vh + env(safe-area-inset-top))}footer{bottom:calc(6.2vh + env(safe-area-inset-bottom));align-items:end}
+.mark{font:italic clamp(46px,5vw,82px)/.9 var(--serif);letter-spacing:-.065em;display:flex;align-items:center;gap:20px}
+small{font:600 10px/1.25 -apple-system,system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--ink)}
+h1{font:normal clamp(46px,5vw,82px)/1 var(--serif);letter-spacing:-.054em;margin:10px 0 0}
+.guide{font-size:13px;font-weight:500;letter-spacing:.01em;min-width:254px}
+.guide b{color:var(--ink)}.measure{margin:19px 0 8px;height:1px;position:relative;background:#fff8}.ends{display:flex;justify-content:space-between;font-size:11px}
+#here{position:absolute;top:-4px;width:9px;height:9px;margin-left:-4px;background:var(--ink);border-radius:50%}
+button,a,input,select,#pad{pointer-events:auto;touch-action:manipulation;cursor:pointer}button,select{color:inherit;font:inherit;background:none;border:0}
+button{width:45px;height:45px;display:grid;place-items:center;border-radius:50%}button:hover{background:#ffffff24}svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.72;fill:none;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 3px #11354380)}
+nav{display:flex;gap:6px}.credit{position:absolute;bottom:calc(9px + env(safe-area-inset-bottom));right:calc(var(--edge) + env(safe-area-inset-right));font-size:10px;color:inherit;text-decoration:none;opacity:.75}
+dialog{color:inherit;border:1px solid #ffffff20;background:#10212ded;border-radius:16px;width:min(360px,94vw);max-height:86dvh;padding:18px 23px;backdrop-filter:blur(22px)}dialog::backdrop{background:#07152744}
+.head,label{display:flex;align-items:center;justify-content:space-between;min-height:49px}strong{font:32px var(--serif);letter-spacing:-.04em}
+label{border-top:1px solid #fff2;font-size:14px}label:nth-child(2){border:0}p{font-size:13px;line-height:1.55;color:#c4cdd0}
+select,output{color:var(--ink);font-size:16px}input{accent-color:var(--ink)}input[type=range]{width:100%;margin:0 0 14px}input[type=checkbox]{width:22px;height:22px}
+#load{background:#132432;display:grid;place-items:center;place-content:center;gap:19px;transition:opacity .4s;text-align:center}#load .mark{font-size:81px}#loadText{max-width:305px}progress{height:3px;width:150px;accent-color:var(--ink)}
+#pad,#look{display:none}.handset #pad,.handset #look{display:grid;position:absolute;place-items:center;bottom:calc(41px + env(safe-area-inset-bottom));height:104px;width:104px}
+.handset #pad{left:calc(26px + env(safe-area-inset-left));border:1px solid #fffb;border-radius:50%;touch-action:none;background:#0a16242e}
+#pad i{width:42px;height:42px;border-radius:50%;background:#fff7e4bf;box-shadow:0 1px 6px #061a2766}
+#look{font-size:13px;right:calc(23px + env(safe-area-inset-right))}
+.handset .guide,.handset .mark small{display:none}
+.handset footer{bottom:calc(175px + env(safe-area-inset-bottom))}
+@media(max-width:650px){.mark small,.guide{display:none}header{top:calc(19px + env(safe-area-inset-top))}small{font-size:9px}nav{gap:0}}
+@media(orientation:landscape) and (max-height:510px){.handset footer{left:calc(162px + env(safe-area-inset-left));bottom:calc(36px + env(safe-area-inset-bottom))}h1{font-size:32px}header{top:6px}}
+
+dialog{max-height:90dvh;overflow:auto}dialog a{color:inherit;text-underline-offset:3px}#metering[hidden]{display:none}
+
+.tour{pointer-events:auto;text-shadow:0 1px 5px #0007;font-size:14px;border:1px solid #fff6;color:inherit;padding:10px 17px;border-radius:25px;text-decoration:none;background:#10171455;backdrop-filter:blur(12px);margin-right:8px}
+.tour:hover{background:#1718169a}.handset .tour{font-size:12px;padding:8px 11px;margin-right:0}
+#list{display:flex;align-items:center;justify-content:center;gap:9px;height:42px;width:auto}#list span{font-size:16px;transform:translateY(-2px)}
+#title{min-width:0;max-width:calc(100% - 300px)}
+#title h1{font-size:clamp(38px,4.55vw,78px);text-wrap:balance;line-height:.98}
+.advance{display:flex;gap:6px;margin-top:17px}.advance button{border:1px solid #fff5;width:auto;height:43px;padding:0 20px;color:#fffaf0;font:500 14px -apple-system,system-ui,sans-serif;backdrop-filter:blur(12px);background:#130d094f;border-radius:30px}
+#last{width:43px;padding:0;font-size:20px}#next{white-space:pre}#next:hover,#next.ready,.advance button:hover{background:#ffefcf;color:#302111}
+.indoor #ui{background:linear-gradient(#13090380,transparent 23%,transparent 52%,#100803e0);text-shadow:0 2px 9px #1004008f}
+#browse{background:#251a13f5;border:1px solid #fff2;width:min(406px,92vw);padding:18px 24px 25px;color:#fcf4e4}
+#browse .head{margin:0 0 15px}#browse a{font-size:13px;color:var(--ink)}#browse a+a{margin-left:14px}
+#stations button{display:flex;font:22px var(--serif);text-align:left;border-top:1px solid #fff2;align-items:center;gap:17px;width:100%;padding:9px 5px;border-radius:0;height:auto;min-height:45px}
+#stations span{font:11px system-ui;color:#e8d6b98a}#stations span:last-child{margin-left:auto;font-size:16px}
+#stations [aria-current=true]{color:var(--ink);font-style:italic}#stations [aria-current=true] span{color:inherit}
+#browse p{color:#d2c7b8;font-size:13px}#settings label[hidden]{display:none}
+@media(max-width:760px){#title{max-width:100%}.guide{display:none}#title h1{font-size:clamp(32px,8.9vw,48px)}#title small{font-size:9px}.advance{margin-top:11px}.advance button{height:39px;padding:0 15px;font-size:13px}#last{width:39px}}
+.handset footer{bottom:calc(162px + env(safe-area-inset-bottom))}.handset #title{max-width:100%}.handset #audio,.handset #options,.handset #reset{width:40px}
+@media(orientation:landscape) and (max-height:510px){.handset footer{bottom:calc(31px + env(safe-area-inset-bottom))}#title h1{font-size:30px}.advance{margin-top:7px}}
+
+#platform{margin-left:20px}#overhead,#platform{width:auto;height:auto;padding:12px 0;color:var(--ink);font-size:14px}#browse{max-height:88dvh}#stations button{min-height:42px;padding:7px 5px}#browse p{margin:1px 0 14px}
+
+#details{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #fff2;border-bottom:1px solid #fff2;padding:9px 0;margin:3px 0 10px}
+#details button{font-size:14px;min-height:36px;justify-items:start;color:#e5d4bb;border-radius:4px;width:100%;height:auto;padding:7px 4px}
+#browse a{display:inline-block;padding-bottom:8px}
+
+#print{margin:12px 0 0;width:100%;display:flex;justify-content:space-between;align-items:center;padding:12px 15px;border-radius:6px;background:#ecdcbc;color:#231c14;font-size:15px;font-weight:500}
+#print span{font-size:12px;font-weight:600;letter-spacing:.075em}
+#print:hover{background:#ffeed0}
+#processing{position:fixed;z-index:21;bottom:max(6vh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#13232deb;color:#fff7e9;border-radius:8px;font-size:14px;padding:14px 20px;pointer-events:none;min-width:9rem;text-align:center}
+</style>
+<style id="duna-navigation">
+#duna-return{display:flex;align-items:center;gap:6px;width:max-content;box-sizing:border-box;
+ flex:none;min-height:34px;padding:0 12px;border:1px solid #ffffff4d;border-radius:22px;
+ font:550 13px/1.25 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+ letter-spacing:normal;text-transform:none;text-decoration:none;text-shadow:none;
+ color:#fff;background:#162227eb;white-space:nowrap;pointer-events:auto;touch-action:manipulation}
+#duna-return::before{content:"←";font-size:16px;line-height:1}
+#duna-return:hover{background:#31464b;text-decoration:underline;text-underline-offset:3px}
+#duna-return:focus-visible{outline:3px solid #df7e3d;outline-offset:2px}
+@media(pointer:coarse){#duna-return{min-height:40px}}
+
+#duna-hub{display:flex;flex:none;align-items:center;gap:24px}
+:is(.hidden,.photo,.filming) #duna-return{visibility:hidden;pointer-events:none}
+@media(max-width:960px){
+ #duna-hub{flex-direction:column;align-items:flex-start;gap:4px}
+ #duna-hub .mark small{display:none}
+ #duna-hub #duna-return{padding:0 9px;font-size:12px;gap:4px}
+ #controls header,#ui header{align-items:flex-start}
+}
+@media(max-width:385px){
+ #ui header{left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right))}
+ #ui header nav button:not(#list){width:34px}
+ #ui header #list{font-size:12px;padding:6px 8px;margin:0;gap:4px}
+}
+:is(#ui .mark,#load .mark){display:inline-flex;align-items:center;gap:12px;vertical-align:middle;
+ font:720 19px/1.15 'Helvetica Neue',Helvetica,Arial,sans-serif;
+ letter-spacing:.175em;text-transform:none;padding-right:0;white-space:nowrap}
+:is(#ui .mark,#load .mark)::before{content:"";display:block;flex:none;width:34px;aspect-ratio:74/40;
+ background:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2074%2040%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%224.6%22%20aria-hidden%3D%22true%22%3E%3Cpath%20d%3D%22M0%2012%20Q10%200%2024%208%20T48%209%20T73%206%20M0%2023%20Q10%2011%2024%2019%20T48%2020%20T73%2017%20M0%2034%20Q10%2022%2024%2030%20T48%2031%20T73%2028%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
+@media(max-width:760px){:is(#ui .mark,#load .mark){font-size:17px;letter-spacing:.17em;gap:10px}
+ :is(#ui .mark,#load .mark)::before{width:31px}}
+</style><script src="../inline.js" defer></script>
+</head><body>
+<canvas id="city" aria-label="Walk around the Hungarian Parliament" tabindex="0"></canvas>
+<canvas id="weatherLayer"></canvas>
+<div id="ui">
+<header><div id="duna-hub"><a id="duna-return" href="../city.html" aria-label="Full city">Full city</a><div class="mark">Duna <small>Budapest</small></div></div>
+<nav><button id="list" class="tour" aria-label="Explore rooms">Rooms <span>⌄</span></button><button id="audio" aria-label="Sound" data-icon="mute" title="River sounds"></button><button id="reset" aria-label="Return to start" data-icon="reset" title="Return to start (R)"></button><button id="options" aria-label="Light and camera" data-icon="sliders" title="Light and camera"></button></nav>
+</header>
+<footer><div id="title"><small>V. kerület &nbsp; / &nbsp; Kossuth Lajos tér</small><h1>Parliament</h1><div class="advance"><button id="last" aria-label="Previous stop">←</button><button id="next">Go inside →</button></div></div>
+<div class="guide"><div><b>W A S D</b> walk &nbsp; · &nbsp; Drag to look &nbsp; · &nbsp; <b>H</b> hide</div>
+<div class="measure"><span id="here"></span></div><div class="ends"><span id="from">North</span><span id="distance">100 m</span><span id="to">South</span></div></div></footer>
+<div id="pad" aria-label="Move"><i></i></div><div id="look">Drag to look</div>
+<a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+</div>
+<dialog id="browse"><div class="head"><strong>Parliament</strong><button data-icon="close" id="back" aria-label="Close"></button></div>
+<div id="stations"></div><button id="overhead">Aerial view ↗</button><button id="platform">Tram 2 at the square ↗</button>
+<div id="details" aria-label="Close-up views"></div>
+<p>Choose a stop or use Q and E to move between rooms. This walk connects separate reconstructions of the public spaces.</p>
+<a href="https://haseebraza715.github.io/assets/budapest/play/house/Compare.html">Photos &amp; credits ↗</a> <a href="Map.html">Budapest map ↗</a></dialog>
+<dialog id="settings"><div class="head"><strong>Parliament</strong><button data-icon="close" id="close" aria-label="Close"></button></div>
+<label>Time of day <output id="clock"></output></label><input id="hour" type="range" min="6" max="21.5" step="0.05">
+<label>Weather<select id="weather"><option value="clear">Clear</option><option value="after">After rain</option><option value="mist">Mist</option><option value="drizzle">Drizzle</option></select></label>
+<label>Camera<select id="camera"><option value="walk">Walk</option><option value="body">Bodycam</option><option value="steady">Steady</option></select></label>
+<label>Quality<select id="quality"><option value="balanced">Adaptive</option><option value="ultra">High detail</option><option value="eco">Battery</option></select></label>
+<label>Indirect light<input type="checkbox" checked id="indirect"></label>
+<label id="metering">Lock exposure<input type="checkbox" id="lock"></label>
+<button id="print" type="button" title="Save this view (P)">Save photograph <span>PNG ↓</span></button>
+<div id="engine" hidden></div><p>Move with WASD or the arrow keys. Drag to turn. Hold Shift for a brisk walk. Q and E change rooms. G opens the room list. Tap the view to hide or restore controls.</p>
+</dialog>
+<div id="processing" role="status" hidden></div>
+<div id="load"><div class="mark">Duna</div><small id="loadText">Parliament</small><progress max="100" value="5"></progress></div>
+<script>const $=s=>document.getElementById(s), $$=s=>document.querySelectorAll(s);
+const paths={
+ sliders:'M3 7h4m4 0h10M3 17h10m4 0h4 M11 7a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 1 1 4.6 0 M17.6 17a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 1 1 4.6 0',
+ mute:'M3 10h4l5-4v12l-5-4H3ZM16 10l5 5m0-5-5 5', sound:'M3 10h4l5-4v12l-5-4H3ZM16 9q2.8 3 0 6M19 6q5.5 6 0 12',
+ close:'M6 6l12 12M18 6 6 18',
+ reset:'M4 10a8.5 8.5 0 1 1 2 8 M4 4v6h6'
+};
+function icon(btn,id){btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path '+'d="'+paths[id]+'"/></svg>'}
+$$('[data-icon]').forEach(e=>icon(e,e.dataset.icon));
+</script>
+<!-- Classic scripts share scene state. Start the engine last. -->
+<script src="shaders.js"></script>
+<script src="webgpu.js"></script>
+<script src="webgl.js"></script>
+<script src="../footsteps.js"></script>
+<script src="../trams.js"></script>
+<script src="Walk.js"></script>
+</body></html>

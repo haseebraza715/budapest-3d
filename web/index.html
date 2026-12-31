@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0c0e0f" />
+    <title>Budapest in 3D · Render and wireframe · Haseeb Raza</title>
+    <meta
+      name="description"
+      content="Move the camera through Budapest. See the 3D model beside the finished render, then compare seven versions of Parliament from the same angle."
+    />
+    <meta property="og:title" content="Budapest in 3D · Render and wireframe" />
+    <meta
+      property="og:description"
+      content="Pause the film and take over the camera, from Gellért Hill to the Grand Stairway inside Parliament."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:image" content="assets/budapest/wire/film.webp" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23101f34'/%3E%3Cpath d='M6 51h23C63 51 68 12 40 12H18l-1 2q9-1 7 5l-9 26q-1 4-8 4Zm18-2 12-35C60 9 53 52 24 49Z' fill='%23ffe1ad' fill-rule='evenodd'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="assets/budapest/wire/view.css" />
+    <script defer src="assets/budapest/wire/view.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="back" href="assets/budapest/play/city.html"><span aria-hidden="true">←</span> Full city</a>
+        <nav aria-label="View">
+          <button data-tab="live" aria-pressed="true">Live 3D</button>
+          <button data-tab="builds" aria-pressed="false">7 builds</button>
+          <button data-tab="film" aria-pressed="false">Film<span> 0:24.5</span></button>
+        </nav>
+      </header>
+      <section id="screen" aria-label="Budapest in 3D">
+        <div id="pictures">
+          <img id="lit" alt="Parliament at night" />
+          <img id="grid" alt="Matching triangle mesh" />
+        </div>
+        <div id="mount"></div>
+        <div id="labels" aria-hidden="true"><span>Render</span><span>Wireframe</span></div>
+        <div
+          id="control"
+          tabindex="0"
+          role="group"
+          aria-label="Camera. Drag or use arrow keys to rotate. Pinch or use plus and minus to zoom. R to reset."
+        ></div>
+        <div id="loading" role="status" hidden><span>Loading 3D…</span></div>
+        <div id="error" hidden>
+          <p>Live 3D couldn’t start on this browser.</p>
+          <button id="retry">Try again</button> <button id="go-stages">See 7 builds</button>
+        </div>
+        <video
+          id="film"
+          aria-label="Budapest 3D render and wireframe set to The Crossing"
+          hidden
+          controls
+          playsinline
+          preload="none"
+          poster="assets/budapest/wire/film.webp"
+        ></video>
+      </section>
+      <div id="live" class="bar">
+        <div class="picker">
+          <button class="prev" aria-label="Previous view">‹</button>
+          <label class="choice"><select aria-label="Choose a view" id="view"></select></label>
+          <button class="next" aria-label="Next view">›</button>
+        </div>
+        <div class="light">
+          <input
+            type="range"
+            min="6"
+            max="23.5"
+            step=".05"
+            value="22.45"
+            id="hour"
+            aria-label="Time of day"
+          />
+          <output for="hour" id="clock">22:27</output>
+        </div>
+        <div class="actions">
+          <button id="motion" aria-pressed="true">Pause</button><button id="reset">Reset</button>
+        </div>
+      </div>
+      <div id="builds" class="bar" hidden>
+        <div class="picker">
+          <button class="prev" aria-label="Previous build">‹</button>
+          <output for="stage" id="change" aria-live="polite"></output>
+          <button class="next" aria-label="Next build">›</button>
+        </div>
+        <div class="progress">
+          <input id="stage" type="range" min="1" max="7" value="1" step="1" aria-label="Parliament build" />
+        </div>
+        <div class="actions">
+          <label class="choice"
+            ><select id="angle" aria-label="Compare from">
+              <option>Dome</option>
+              <option>Arcade</option>
+              <option>Riverbank</option>
+            </select></label
+          >
+        </div>
+      </div>
+      <div id="soundtrack" class="bar" hidden>
+        <span>The Crossing <span class="time">· 0:24.5</span></span>
+        <button id="jump">Explore this view →</button>
+      </div>
+      <footer>
+        <div>
+          <span id="hint">Drag to rotate. Pinch or scroll to zoom.</span>
+          <button id="compare" hidden></button>
+        </div>
+        <a id="credit" href="credits.html">© OpenStreetMap contributors · Credits</a>
+      </footer>
+      <noscript
+        >Turn on JavaScript for the live views or
+        <a href="assets/budapest/wire/crossing.mp4">watch the film</a>.</noscript
+      >
+    </main>
+  </body>
+</html>

@@ -1,0 +1,5 @@
+mapbox_earcut==2.1.0
+numpy==2.0.2
+osmium==4.1.1
+pillow==11.3.0
+shapely==2.0.7

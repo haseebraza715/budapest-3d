@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#132436"><title>Duna · Budapest</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23101f34'/%3E%3Cpath d='M6 51h23C63 51 68 12 40 12H18l-1 2q9-1 7 5l-9 26q-1 4-8 4Zm18-2 12-35C60 9 53 52 24 49Z' fill='%23ffe1ad' fill-rule='evenodd'/%3E%3C/svg%3E">
+<style>:root{--t:clamp(24px,3.5vw,68px);--gold:#ffe2a9;--paper:#fff9ea;--edge:#fff6d833;font:15px -apple-system,BlinkMacSystemFont,"Helvetica Neue",system-ui,sans-serif;color:var(--paper);color-scheme:dark;--display:"Baskerville","Iowan Old Style","Palatino Linotype",Georgia,serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#101f2c}
+body{user-select:none;-webkit-user-select:none}
+button,a,input,select{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button{border:0;background:none;padding:0;display:inline-grid;place-items:center;flex:none;transition:background .18s,color .18s,box-shadow .18s,transform .18s}
+button:active{transform:scale(.96)}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.63;stroke-linecap:round;stroke-linejoin:round}
+button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #ffcc72;outline-offset:3px}
+[hidden]{display:none!important}
+#city,#weatherLayer,#load,#veil,#controls{position:fixed;inset:0;width:100%;height:100%}
+#city{touch-action:none;outline:0;cursor:grab}#city:active{cursor:grabbing}
+#weatherLayer,#controls,#veil{pointer-events:none}#veil{opacity:0;background:#102032}
+/* The city is the focus. Only the corner controls intercept the pointer. */
+body{--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--inset:clamp(14px,3.3vw,58px);--sky:clamp(14px,3vh,34px)}
+#controls{transition:opacity .34s;background:linear-gradient(#02101972,transparent min(18vh,154px)),linear-gradient(0deg,#04101bd4,transparent min(20vh,170px))}
+#controls button,#controls input,.sheet,.glass{pointer-events:auto}
+body:is(.photo,.hidden) #controls{opacity:0}
+header,footer{position:absolute;left:calc(var(--inset) + var(--sl));right:calc(var(--inset) + var(--sr));display:flex;align-items:center;justify-content:space-between}
+header{top:calc(var(--st) + var(--sky));z-index:2}
+footer{bottom:calc(var(--sb) + clamp(27px,4.1vh,51px));gap:12px}
+nav,nav button,#place,#timeToggle,.glass,[data-icon]:is(span){display:flex;align-items:center;justify-content:center}
+.wordmark,nav button,#place,#timeToggle{min-height:44px;text-shadow:0 1px 6px #04132287,0 0 20px #04132266}
+.letter{font:italic clamp(35px,3.4vw,54px)/1 var(--display);letter-spacing:-.065em;padding-right:.075em}
+nav{gap:clamp(14px,2vw,38px)}
+nav button{font-size:15px;font-weight:540;letter-spacing:.008em;min-width:44px;gap:10px}
+.menuLines{width:17px;height:7px;display:flex;flex-direction:column;justify-content:space-between;filter:drop-shadow(0 1px 4px #0313248a)}
+.menuLines:before,.menuLines:after{content:"";display:block;background:currentColor;height:1.4px;transition:transform .16s}
+[aria-expanded=true] .menuLines:before{transform:translateY(2.8px) rotate(45deg)}
+[aria-expanded=true] .menuLines:after{transform:translateY(-2.8px) rotate(-45deg)}
+#place{gap:11px;text-align:left;min-width:0;flex-shrink:1}
+#loc{font:normal clamp(30px,3vw,51px)/1.07 var(--display);letter-spacing:-.045em;text-wrap:balance;overflow-wrap:anywhere}
+#loc.long{font-size:clamp(23px,2.3vw,37px)}
+#loc.wide{font-size:clamp(19px,2vw,32px)}
+#place svg{width:16px;height:16px;flex:none}
+#timeToggle{gap:10px;color:#fff8e5;font-weight:520;font-size:17px;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.sun{height:12px;width:12px;border-radius:50%;box-shadow:inset 4px -2px #ffedc7;transform:rotate(-26deg)}
+.day .sun{background:var(--gold);box-shadow:0 0 12px #ffc97c70}
+.sheet{position:absolute;right:0;max-width:100%;background:rgba(9,23,32,.95);box-shadow:0 12px 55px #05111744;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid #fff9e61f;border-radius:13px;color:var(--paper)}
+#drawer{top:calc(100% + 10px);width:312px;max-height:calc(100dvh - var(--sky) - var(--st) - var(--sb) - 97px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:4px 17px 10px;scrollbar-width:thin}
+#drawer button{min-height:44px}
+.drawerHead,.drawerHead div,#tramShortcuts,.row{display:flex;align-items:center}
+.drawerHead,.row{justify-content:space-between}
+.drawerHead,.utility{border-color:#ffffff23;border-style:solid;border-width:0 0 1px}
+.drawerHead{margin-bottom:5px;padding:2px 0}
+.drawerHead div{margin-right:-10px}
+.drawerHead button{width:44px}
+.drawerHead svg{width:18px}
+#region{font:italic 18px/1.22 var(--display);color:var(--gold);overflow-wrap:anywhere}
+#tramShortcuts span{margin-right:auto}
+#tramShortcuts{margin-right:-8px}
+#tramShortcuts button{background:radial-gradient(closest-side,#ffd479 63%,transparent 67%);color:#0e2029;font-size:14px;font-weight:650;width:44px}
+#tramShortcuts button[aria-pressed=true]{background:radial-gradient(closest-side,#fff7e2 60%,#111 64%,#ffd478 68%,#ffd478 72%,transparent 76%)}
+.row{width:100%;text-align:left;letter-spacing:-.01em;font-weight:460}
+.row span,.row[aria-pressed]:after{font-size:13px;color:#d4dfe1b0;font-variant-numeric:tabular-nums}
+.row[aria-pressed=false]:after{content:"Off"}
+.row[aria-pressed=true]:after{content:"On";color:var(--gold)}
+.utility{margin-top:5px;border-width:1px 0 0;padding-top:6px}
+#pestViews,#ramparts{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid #ffffff23;padding-bottom:6px}
+#pestViews button,#ramparts button{font-size:14px;color:#cdd7de}
+#drawer [aria-pressed=true]:is([data-angle],[data-lens]){color:var(--gold);box-shadow:inset 0 -1px currentColor}
+#bar{bottom:calc(100% + 10px);width:min(450px,100%);display:flex;align-items:center;gap:14px;padding:13px 15px}
+#bar button,.round,.glass button,.close{width:44px;height:44px;border-radius:50%}
+#play{border:1px solid #ffffff45}
+#hold{color:#16232b;background:var(--gold)}
+.credit{font-size:10px;position:fixed;bottom:calc(7px + var(--sb));right:calc(var(--inset) + var(--sr));white-space:nowrap;opacity:.79;text-decoration:none;text-shadow:0 1px 3px #001221,0 0 6px #001221;line-height:1.4}
+#controls :is(#timeToggle,#menuToggle)[aria-expanded=true]{color:var(--gold)}
+@media(hover:hover){.wordmark:hover,#corner button:hover,#timeToggle:hover,.sheet button:hover{color:var(--gold)}#tramShortcuts button:hover{filter:brightness(1.16);color:#102632}}
+@media(max-width:600px){
+ body{--inset:18px;--sky:11px}
+ #place{gap:6px}#loc{font-size:30px}#loc.long{font-size:23px}#loc.wide{font-size:20px}
+ #timeToggle{font-size:16px;gap:8px}
+ #corner{gap:12px}#corner button{font-size:14px}
+ #bar{gap:8px;padding:10px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ body{--sky:5px}
+ footer{bottom:calc(16px + var(--sb))}
+ #loc,.letter{font-size:28px}
+ #controls{background:linear-gradient(#04152986,transparent 24%,transparent 72%,#031321b0)}
+}
+.ruler{height:43px;position:relative;flex:1;min-width:28px}
+#hours{position:absolute;left:7px;right:7px;bottom:-1px;font-size:10px;font-weight:500;color:#fff9e9be;font-variant-numeric:tabular-nums;pointer-events:none}
+#hours span{position:absolute;transform:translateX(-50%);bottom:0}
+#hours span:nth-child(2){left:25%}#hours span:nth-child(3){left:50%}#hours span:nth-child(4){left:75%}#hours span:nth-child(5){left:100%}
+#hour,#scale{width:100%;height:100%;position:absolute;inset:0;display:block;margin:0}
+#hour{touch-action:none;appearance:none;opacity:0;cursor:ew-resize}
+#hour:focus-visible{opacity:.01}.ruler:focus-within{border-radius:10px}.ruler:has(:focus-visible){outline:2px solid var(--gold)}
+#play svg,#hold svg{width:18px;height:18px}
+#scale{height:27px}
+#speed{width:34px;font-variant-numeric:tabular-nums;font-size:14px;font-weight:550;color:var(--gold)}
+#player{position:absolute;bottom:calc(34px + env(safe-area-inset-bottom));width:min(88vw,825px);left:50%;transform:translateX(-50%);padding:8px 11px;gap:13px}
+#player time{font-size:13px;font-variant-numeric:tabular-nums}
+#seek{appearance:none;background:linear-gradient(to right,var(--gold) var(--progress,0%),#ffffff47 var(--progress,0%)) center/100% 3px no-repeat;flex:1;min-width:0;height:36px;touch-action:none}
+#seek::-webkit-slider-thumb{appearance:none;width:13px;height:13px;background:var(--paper);border-radius:50%}
+#seek::-moz-range-thumb{width:13px;height:13px;border:none;background:var(--paper);border-radius:50%}
+#now{width:165px;display:grid;gap:3px}
+#now span{color:var(--gold);font-size:9px;letter-spacing:.17em;font-weight:600}
+#now strong{font-size:14px;font-weight:550}
+.filming header,.filming footer{display:none}
+.filming #controls{background:linear-gradient(transparent 78%,#031124e6)}
+#photoBar{border:1px solid var(--edge);border-radius:60px;background:#0e2237da;position:fixed;bottom:calc(7% + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:10px;gap:10px}
+#shutter{background:white;border:3px solid #17333d;box-shadow:0 0 0 2px white;width:51px;height:51px}
+dialog{border:1px solid #fff2;background:#10252cec;color:#fff9ec;border-radius:13px;max-height:90vh;max-height:90dvh;padding:24px;box-shadow:0 20px 75px #0018224d;backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);scrollbar-width:thin}
+#prefs{position:fixed;left:auto;margin-right:var(--t);top:auto;bottom:0;margin-block:auto;inset-block:0}
+.panelhead{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px}h1{font:normal 32px/1.1 Georgia,serif;margin:0}.close{width:33px;height:33px;background:#f4fcff12}
+h3{font-size:10px;text-transform:uppercase;letter-spacing:.22em;font-weight:500;opacity:.7}
+#moments{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:7px 0 14px}
+#moments button{border-radius:4px;font:500 13px system-ui;display:flex;flex-direction:column;justify-content:center;gap:2px}
+#moments span{font-size:11px;font-variant-numeric:tabular-nums}
+#moments button:hover{box-shadow:inset 0 0 0 2px #fffa}
+label{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:43px;border-top:1px solid #fff2;font-size:14px}
+select{min-width:104px;max-width:62%;text-align:right;font-size:13px;padding:6px 1px 6px 8px;background:none;border:none;white-space:nowrap;color:#f4d6a4}
+option{color:#172b30}input[type=checkbox]{appearance:none;margin:0;background:#fff3;border-radius:20px;width:34px;height:20px;padding:3px}
+input[type=checkbox]:checked{background:#f2ca88}input[type=checkbox]:after{content:"";display:block;width:14px;height:14px;border-radius:100%;background:#fff8e7;transition:transform .18s}
+input[type=checkbox]:checked:after{background:#17323a;transform:translateX(14px)}
+small,details{display:block;font-size:11px;line-height:1.5;color:#c4d1d2;margin-top:10px}summary{cursor:pointer}
+#result{width:min(760px,92vw);padding:13px}#result img{max-height:69vh;display:block;max-width:100%;margin:auto;border-radius:15px}
+.buttons{display:flex;align-items:center;gap:12px;padding:14px 8px 4px;font-size:14px;flex-wrap:wrap}#size{font-size:11px;margin-right:auto}#save{padding:8px 12px;background:#ffe1a2;border-radius:26px;color:#142a31;text-decoration:none}
+#toast{opacity:0;position:absolute;left:50%;transform:translateX(-50%);top:20%;pointer-events:none;transition:opacity .3s;background:#0c1c278c;color:#fff6e5;border-radius:36px;padding:12px 20px;font-size:13px}
+dialog:not(#atlas){background:#0c1b2cfa;border:1px solid #fffcf02a;color:var(--paper);box-shadow:0 25px 90px #00102380}
+dialog::backdrop{background:#04112355}
+h1{font:normal 38px/1 var(--display);letter-spacing:-.04em}
+#moments button{border:1px solid #ffffff1c;min-height:59px;background-position:center;background-size:cover;background-color:#223147;color:#fff;font-weight:600;text-shadow:0 1px 5px #071421,0 0 12px #03132a}
+#prefs{width:min(398px,92vw)}
+#engine{text-align:center;letter-spacing:.06em;color:var(--gold);font-variant-numeric:tabular-nums}
+#meshSwitch{width:100%;min-height:44px;color:var(--gold);border-block:1px solid #fff2}
+select{color-scheme:light}
+#views{width:min(955px,94vw);padding:0;overflow:hidden}
+#views[open]{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh}
+.library{flex:none;padding:26px 27px 12px;position:relative}
+.library .panelhead{margin-bottom:21px}
+.find{display:flex;align-items:center;gap:6px;position:absolute;top:24px;right:82px;border-bottom:1px solid #ffffff38;padding:0 4px}
+.find svg{width:17px;color:#f9ebd8}
+#search{width:236px;background:none;border:0;cursor:text;height:39px;font-size:14px}
+#search::placeholder{color:#e6eef4a3}
+#total{font:normal 12px -apple-system,BlinkMacSystemFont,sans-serif;color:#eaebecaa;margin-left:17px;letter-spacing:.02em}
+#tabs{display:flex;overflow-x:auto;gap:26px;scrollbar-width:none;max-width:100%;border-bottom:1px solid #f5f2ed2d}
+#tabs button{padding:10px 0 12px;font-size:14px;color:#c3c9d2;font-weight:510;white-space:nowrap;border-bottom:2px solid transparent}
+#tabs [aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+#shelf{overflow:auto;overscroll-behavior:contain;min-height:min(342px,40dvh);padding:5px 26px 24px;scrollbar-width:thin;display:grid;gap:18px 14px;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:max-content;align-items:start;align-content:start}
+.gallery{display:contents}
+.gallery button{width:100%;min-width:0;overflow:hidden;position:relative;text-align:left;justify-items:stretch;font-size:14px;font-weight:490;color:#fff9ef;line-height:1.2}
+.gallery button img{width:100%;aspect-ratio:1.65;object-fit:cover;transition:filter .25s;border-radius:4px}
+.gallery button span{margin:10px 0 0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.gallery [aria-current=true]{color:var(--gold)}
+.gallery [aria-current=true] img{outline:2px solid var(--gold);outline-offset:-2px}
+.gallery [aria-current=true] span:before{content:"";width:6px;height:6px;background:var(--gold);display:inline-block;border-radius:50%;margin:0 8px 2px 0}
+#noMatches{grid-column:1/-1;color:#f2e9d6ba;text-align:center;padding-top:54px}
+#load{display:grid;place-content:end center;justify-items:center;padding:0 18px max(6vh,calc(24px + env(safe-area-inset-bottom)));background:#18222a linear-gradient(transparent 62%,#07101add) center/cover no-repeat;color:white;z-index:10;transition:opacity .16s}
+html:not([data-inline]) #load{background-image:linear-gradient(transparent 62%,#07101add),url(views/cover-1884bb54c4df21.jpg)}
+@media(max-aspect-ratio:4/5){html:not([data-inline]) #load{background-image:linear-gradient(transparent 62%,#07101add),url(views/cover-c009dcdf44989f.jpg)}}
+#load #loadText{margin:0 0 12px;font:500 14px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:0}
+#loadText{text-align:center;max-width:83vw}
+progress{margin:auto;appearance:none;width:164px;height:2px}progress::-webkit-progress-bar{background:#fff3}progress::-webkit-progress-value{background:var(--gold);transition:width .22s}
+#toast{max-width:90vw;text-align:center;white-space:normal}
+#atlas{color-scheme:light}
+@media(hover:hover){
+ .glass button:hover,.close:hover,#tabs button:hover{color:var(--gold)}
+ #play:hover,#hold:hover{background:#fff3d8;color:#142739}
+ .gallery button:hover img{filter:brightness(1.17)}
+ .gallery button:hover{color:var(--gold)}
+ #place:hover,.credit:hover{color:var(--gold);opacity:1}
+}
+@media(max-width:1000px){
+ #shelf{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:770px){
+ #player{width:94vw;gap:7px;padding:6px 8px}
+ #now{width:108px}#now strong{font-size:12px}#player button{width:34px;height:34px}
+ #player time{display:none}
+ #views,#prefs{margin:auto}
+ .library{padding:18px 16px 8px}.library .panelhead{margin:0 0 14px}
+ .find{position:static;margin-bottom:10px}
+ #search{flex:1;min-width:0;font-size:16px}
+ #tabs{flex-wrap:wrap;gap:0 19px}#tabs button{font-size:13px;padding:8px 0}
+ #shelf{padding:3px 14px 15px;gap:14px 9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .gallery button{font-size:13px}.gallery button img{aspect-ratio:1.4}.gallery button span{margin-top:7px}
+ h1{font-size:32px}
+}
+@media(max-width:500px){
+ #player{display:grid;grid-template-columns:36px 1fr 40px 36px 36px;gap:6px;border-radius:21px;padding:9px 13px 3px}
+ #now{width:auto}#player time{display:block}#seek{width:100%;grid-column:1/-1;grid-row:2;height:24px;margin:0}
+}
+@media(max-width:400px){#total{margin-left:10px;font-size:11px}#prefs{padding:18px}h1{font-size:27px}}
+@media(max-height:520px) and (orientation:landscape){
+ #player{bottom:20px}
+ #views{max-height:96dvh}.library{padding:12px 18px 6px}.library .panelhead{margin:0 0 9px}
+ .find{position:absolute;top:10px;right:62px}#search{width:176px;height:33px;font-size:13px}
+ #shelf{grid-template-columns:repeat(3,minmax(0,1fr));min-height:0}
+}
+@media(max-width:610px){#views[open]{max-height:92dvh}#tabs{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between}#tabs button{padding:7px 0;text-align:left;justify-content:start}#shelf{min-height:0}}
+@media(max-height:520px) and (orientation:landscape){#tabs{display:flex;gap:15px;flex-wrap:nowrap}#tabs button{font-size:12px}#hours{font-size:9px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+#atlas{--pine:#173e42;--pale:#fffaf0;--rule:#dcdacf;background:var(--pale);color:var(--pine);padding:0;width:min(1480px,96vw);height:94vh;height:94dvh;max-height:none;max-width:none;overflow:hidden;border:0;border-radius:19px;backdrop-filter:none;-webkit-backdrop-filter:none}
+#atlas::backdrop{background:#09202bd1}
+#atlas[open]{display:flex;flex-direction:column}
+#atlasTop{display:flex;align-items:center;justify-content:space-between;padding:12px 18px 12px 24px;gap:10px;border-bottom:1px solid var(--rule)}
+#atlasTitle{font:italic 35px/1 Georgia,serif;letter-spacing:-1.7px}
+.atlasKicker,#atlasLabel{font-size:10px;text-transform:uppercase;letter-spacing:.18em;font-weight:700}
+.atlasKicker{margin-left:16px}
+#atlasSwitch,#atlasZoom{display:flex;background:#eae9df;border-radius:22px;padding:3px}
+#atlasSwitch button{border-radius:20px;padding:9px 16px;font-weight:600;font-size:13px}
+#atlasSwitch button[aria-pressed=true],#atlasExit:hover{background:var(--pine);color:var(--pale)}
+#atlasExit{width:38px;height:38px;border-radius:50%;border:1px solid #14383933}
+#atlasBody{display:flex;min-height:0;flex:1}
+#atlasPlot{position:relative;flex:1;min-width:0;min-height:0;background:#f0e9d9}
+#atlasCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
+#atlasNorth,#atlasZoom,#atlasFoot,#atlasStatus{position:absolute}
+#atlasNorth,#atlasZoom{right:16px;box-shadow:0 1px 8px #122b3725;background:var(--pale)}
+#atlasNorth{pointer-events:none;top:16px;border-radius:21px;width:40px;padding:8px 0;display:grid;justify-items:center;font-size:10px;font-weight:750}
+#atlasNorth svg{height:23px;color:#ae442d}
+#atlasZoom{bottom:45px;flex-direction:column;padding:0}
+#atlasZoom button{height:42px;width:42px;font:24px/1 system-ui}
+#atlasZoom button:hover{color:#a74427}
+#atlasOut{border-top:1px solid var(--rule)}
+#atlasFoot{bottom:0;width:100%;padding:6px 14px;display:flex;align-items:flex-end;justify-content:space-between;font-size:10px;pointer-events:none;background:linear-gradient(transparent,#fffaf0cc);text-shadow:0 0 4px white}
+#atlasFoot a{pointer-events:auto;color:var(--pine);background:#fffaf0d9;padding:3px 6px;border-radius:4px;text-decoration:none}
+#atlasMeasure{border-bottom:2px solid;border-inline:1px solid;line-height:12px;white-space:nowrap;height:8px;text-align:center;font-weight:650;padding-top:0;display:flex;justify-content:center;align-items:flex-end;padding-bottom:4px}
+#atlasStatus{top:48%;width:100%;text-align:center;font:italic 25px Georgia,serif}
+#atlasIndex{width:clamp(235px,22vw,310px);display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--rule)}
+#atlasLabel{padding:20px 18px 12px;color:#6c766e}
+#atlasChoice{display:none}
+#atlasList{overflow:auto;scrollbar-width:thin;padding:0 8px 14px}
+#atlasList button{display:flex;gap:11px;align-items:center;justify-content:flex-start;width:100%;border-radius:9px;padding:9px 8px;font-weight:530;font-size:13px;text-align:left}
+#atlasList button span{font-size:11px;font-variant-numeric:tabular-nums;border:1px solid #afbbb1;min-width:25px;height:25px;display:grid;place-items:center;border-radius:50%}
+#atlasList button:is(:hover,:focus-visible,.hot){background:#e7ede6}
+#atlasList button[aria-current=true]{background:var(--pine);color:var(--pale)}
+#atlasList button[aria-current=true] span{background:#f6c586;color:#173e42;border-color:transparent}
+#atlas button:focus-visible,#atlas select:focus-visible{outline:2px solid #a4462e;outline-offset:-2px}
+@media(max-width:760px){
+#atlas{border-radius:0;width:100vw;height:100vh;height:100dvh;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+#atlasBody{flex-direction:column}
+#atlasTop{padding:9px 10px;gap:4px}
+.atlasKicker,#atlasList{display:none}
+#atlasTitle{font-size:clamp(20px,6.4vw,30px);letter-spacing:-.8px}
+#atlasSwitch button{font-size:12px;padding:9px clamp(5px,2vw,12px)}
+#atlasExit{width:33px;height:33px}
+#atlasIndex{width:100%;flex-direction:row;gap:10px;padding:9px 14px;align-items:center}
+#atlasLabel{padding:0;font-size:9px}
+#atlasChoice{display:block;min-width:0;flex:1;background:#efeee6;color:#173e42;border-radius:10px;border:0;padding:10px;font-size:14px}
+#atlasNorth,#atlasZoom{right:9px}
+#atlasNorth{top:10px}
+}
+#atlasSearch{display:flex;align-items:center;position:absolute;top:80px;left:14px;background:var(--pale);border:1px solid #15383238;border-radius:19px;box-shadow:0 3px 11px #183f461a;width:min(295px,calc(100% - 80px))}
+#atlasSearch svg{width:17px;margin-left:14px;flex:none}
+#atlasQuery{background:transparent;outline:none;cursor:text;border:0;width:100%;min-width:0;padding:11px 13px 11px 9px;font-size:14px}
+#atlasSearch:focus-within{outline:2px solid var(--pine)}
+#atlasResults{position:absolute;top:calc(100% + 6px);left:0;width:100%;border-radius:14px;background:var(--pale);padding:5px;max-height:min(42vh,315px);overflow:auto;box-shadow:0 5px 18px #183f462e;font-size:13px}
+#atlasResults button{width:100%;display:flex;justify-content:space-between;align-items:center;padding:9px 10px;text-align:left;gap:6px;border-radius:9px}
+#atlasResults button:hover,#atlasResults button.active{background:#dbe8df}
+#atlasResults small{margin:0;color:#426265;font-size:12px;white-space:nowrap}
+#atlasResults p{margin:9px}
+@media(max-width:760px){#atlasSearch{top:calc(69px + env(safe-area-inset-top));left:10px}#atlasQuery{font-size:16px}#atlasQuery::placeholder{font-size:13px}}
+
+#tramLines,#atlasFly{position:absolute;bottom:36px;left:14px;display:flex;align-items:center;border-radius:22px;padding:4px;gap:3px;color:#143c40;background:#fffaf0;box-shadow:0 1px 6px #06232e33;font-size:13px;font-weight:650}
+#tramLines span{margin:0 7px 0 10px}
+#tramLines button{border-radius:50%;background:#f5ddae;font-weight:700;width:32px;height:32px;color:#57341b;font-variant-numeric:tabular-nums}
+#tramLines button:hover{box-shadow:inset 0 0 0 1px #b6733c}
+#tramLines button[aria-pressed=true]{background:#a73e28;color:white}
+#atlasFly{padding:11px 16px;bottom:84px;background:#173e42;color:#fffcf2}
+#atlasFly:hover{background:#22555b}
+#atlasSearch{z-index:3}
+/* The same city fills the screen. Place controls inside the safe rectangle
+   while letting the sky and water continue behind the camera cutout. */
+.handset{
+ --t:clamp(14px,4.6vw,22px);--sheet-top:max(10px,var(--st));
+ --available:calc(var(--vh,100dvh) - var(--sheet-top) - var(--sb) - 8px);
+ -webkit-text-size-adjust:100%;overscroll-behavior:none;
+}
+.handset #controls{touch-action:none}
+.handset #controls button,.handset #photoBar button,.handset .close{
+ min-width:44px;min-height:44px;
+}
+.handset #controls button:active,.handset #photoBar button:active{color:var(--gold);transform:scale(.94)}
+.handset .ruler{height:48px}
+.handset #scale{height:31px}
+.handset #hours{bottom:1px;font-size:10px}
+.handset #speed{font-size:15px}
+.handset .credit{bottom:calc(var(--sb) + 6px);font-size:9px;letter-spacing:.015em}
+.handset #photoBar{bottom:calc(28px + var(--sb));padding:7px 11px;gap:12px}
+.handset #shutter{width:56px;height:56px}
+.handset #player{width:auto;left:calc(var(--sl) + 15px);right:calc(var(--sr) + 15px);transform:none;bottom:calc(var(--sb) + 22px);padding:0;gap:5px;display:grid;grid-template-columns:44px minmax(0,1fr) 35px 44px 44px;align-items:center}
+.handset #player button{width:44px;height:44px}
+.handset #now{width:auto;min-width:0;padding-left:6px}
+.handset #now strong{font-size:13px;line-height:1.16;overflow-wrap:anywhere}
+.handset #position{display:block}
+.handset #seek{grid-column:1/-1;grid-row:2;width:100%;height:44px;margin:0}
+.handset #seek::-webkit-slider-thumb{width:16px;height:16px}
+.handset.filming #controls{background:linear-gradient(transparent 69%,#061424cd 96%)}
+.handset #toast{top:calc(var(--st) + 106px);width:max-content}
+.handset :is(#views,#prefs,#result){
+ position:fixed;inset:var(--sheet-top) var(--sr) calc(var(--sb) + 8px) var(--sl);margin:auto;
+ max-width:none;width:min(560px,calc(100vw - var(--sl) - var(--sr) - 20px));
+ max-height:var(--available);padding:0;overscroll-behavior:contain;
+ border-radius:17px;background:#0c1b2c;backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.handset dialog::backdrop{background:#0411239c}
+.handset #prefs{padding:0 18px 18px}
+.handset #prefs .panelhead{margin:0 -5px 0 0;position:sticky;top:0;background:#0c1b2c;z-index:1;padding:13px 0 10px}
+.handset #prefs h1,.handset #views h1{font-size:33px}
+.handset .close{background:transparent}
+.handset .close svg{width:23px;height:23px}
+.handset #prefs h3{margin:6px 0 9px}
+.handset label{min-height:47px}
+.handset select,.handset input[type=search]{font-size:16px}
+.handset #prefs select{height:44px;max-width:61%;min-width:0;padding:0;color-scheme:dark}
+.handset #prefs option{color:var(--paper);background:#0c1b2c}
+.handset #prefs label:has(input[type=checkbox]){cursor:pointer}
+.handset #prefs input[type=checkbox]{width:40px;height:24px}
+.handset #prefs input[type=checkbox]:after{height:18px;width:18px}
+.handset #prefs input[type=checkbox]:checked:after{transform:translateX(16px)}
+.handset #prefs summary{font-size:13px;line-height:44px}
+.handset #expand{width:100%;margin-top:4px;min-height:44px;color:var(--gold);border-top:1px solid #fff2}
+.handset #views{height:var(--available)}
+.handset .library{padding:12px 16px 8px}
+.handset #views .panelhead{margin:0 -6px 5px 0}
+.handset #total{font-size:12px;margin-left:13px}
+.handset .find{margin-bottom:5px;padding-left:0}
+.handset #search{height:44px}
+.handset #tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:0 8px;overflow:visible}
+.handset #tabs button{min-height:44px;font-size:13px;justify-content:center;padding:7px 0}
+.handset #shelf{padding:6px 15px 22px;gap:16px 10px;grid-template-columns:repeat(2,minmax(0,1fr));min-height:0;touch-action:pan-y}
+.handset .gallery button img{aspect-ratio:1.53}
+.handset .gallery button span{font-size:13px;line-height:1.25;white-space:normal;margin-top:7px;overflow-wrap:anywhere}
+.handset #result[open]{display:flex;flex-direction:column;padding:10px;gap:8px}
+.handset #result img{min-height:0;max-height:calc(var(--available) - 84px);object-fit:contain;flex-shrink:1;border-radius:9px}
+.handset .buttons{padding:0;justify-content:space-evenly;gap:6px}
+.handset .buttons :is(button,a){display:inline-flex;justify-content:center;align-items:center;min-width:48px;min-height:44px;font-weight:560}
+.handset #size{margin-right:0}
+.handset #atlas{max-width:none;max-height:none;width:100vw;height:var(--vh,100dvh);margin:0;inset:0;position:fixed;border-radius:0;padding:var(--st) var(--sr) var(--sb) var(--sl);overscroll-behavior:contain}
+.handset #atlasTop{padding:7px 10px 7px 15px;gap:2px}
+.handset .atlasKicker{display:none}
+.handset #atlasTitle{font-size:26px}
+.handset #atlasExit{border:0;height:44px;width:44px}
+.handset #atlasSwitch{padding:2px;border-radius:26px}
+.handset #atlasSwitch button{min-height:44px;padding:0 10px;font-size:12px;border-radius:22px}
+.handset #atlasSearch{top:calc(var(--st) + 74px);left:calc(var(--sl) + 10px);width:min(304px,calc(100% - var(--sl) - var(--sr) - 76px))}
+.handset #atlasQuery{height:44px;font-size:16px}
+.handset #atlasResults{max-height:min(310px,calc(var(--vh,100dvh) - var(--st) - 135px))}
+.handset #atlasResults button{min-height:44px}
+.handset #atlasZoom button,.handset #tramLines button{width:44px;height:44px}
+.handset #atlasFly{min-height:44px;bottom:96px}
+.handset #atlasChoice{font-size:16px;min-height:44px}
+.handset #atlasIndex{padding:5px 15px 5px}
+.handset #tramLines{padding:3px}
+@media (max-width:370px){
+ .handset #atlasTitle{font-size:21px}
+ .handset #atlasTop{padding-inline:9px 4px}
+ .handset #atlasSwitch button{padding:0 6px}
+ .handset #moments button{font-size:12px}
+ .handset #player{left:12px;right:12px;gap:3px}
+ .handset #now strong{font-size:12px}
+ .handset #prefs h1,.handset #views h1{font-size:27px}
+ .handset #tabs{gap:0 4px}
+ .handset #tabs button{font-size:12px}
+}
+@media (orientation:landscape){
+ .handset{--t:16px;--sheet-top:max(6px,var(--st))}
+ .handset #player{display:flex;gap:10px}
+ .handset #now{width:135px}
+ .handset #seek{flex:1;width:auto}
+ .handset #views{width:calc(100vw - var(--sl) - var(--sr) - 22px)}
+ .handset .library{padding:6px 16px 4px}
+ .handset #views .panelhead{margin-bottom:1px}
+ .handset .find{position:absolute;top:6px;right:68px}
+ .handset #search{font-size:16px;width:170px}
+ .handset #tabs{display:flex;gap:22px;flex-wrap:nowrap;overflow:auto}
+ .handset #tabs button{justify-content:start}
+ .handset #shelf{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px}
+ .handset #atlasBody{flex-direction:row}
+ .handset #atlasIndex{width:165px;display:block;padding:0}
+ .handset #atlasList{display:block;height:100%;padding-inline:6px}
+ .handset #atlasList button{min-height:44px;font-size:12px;padding:6px;gap:5px}
+ .handset #atlasLabel,.handset #atlasChoice{display:none}
+ .handset #atlasSearch{width:min(260px,35vw)}
+ .handset #atlasTitle{font-size:29px}
+ .handset #result[open]{flex-direction:row;justify-content:center;align-items:center;width:fit-content;max-width:calc(100vw - var(--sl) - var(--sr) - 16px)}
+ .handset #result img{min-width:0;max-height:calc(var(--available) - 24px);max-width:calc(100vw - var(--sl) - var(--sr) - 178px)}
+ .handset .buttons{flex-direction:column;flex-wrap:nowrap;min-width:116px}
+ .handset .credit{bottom:calc(var(--sb) + 2px)}
+}
+@media(max-width:700px) and (orientation:landscape){
+ .handset #hours span:nth-child(even){display:none}
+ .handset #atlasIndex{display:none}
+ .handset #atlasTop{padding-block:3px}
+ .handset #atlasSearch{top:calc(var(--st) + 61px)}
+}
+.handset.keyboard #tabs,.handset.keyboard #atlasIndex,.handset.keyboard #atlasTop>div{display:none}
+.handset.keyboard #atlasTop{justify-content:end;padding-block:6px;border:0}
+.handset.keyboard #atlasSearch{width:calc(100vw - var(--sl) - var(--sr) - 74px);top:calc(6px + var(--st))}
+.handset.keyboard #atlasResults{max-height:calc(var(--vh) - var(--st) - 64px)}
+.handset.keyboard #views h1{display:none}
+.handset.keyboard #views .panelhead{margin:0 -6px 0 0;justify-content:end}
+.handset.keyboard #views .find{position:absolute;top:4px;left:15px;right:61px}
+.handset.keyboard #views #search{width:100%}
+.handset.keyboard #shelf{display:flex;flex-direction:column;padding:3px 12px 12px;gap:4px}
+.handset.keyboard #shelf button{display:flex;align-items:center;gap:12px;min-height:54px;text-align:left}
+.handset.keyboard #shelf button img{width:69px;height:48px}
+.handset.keyboard #shelf button span{margin:0;font-size:15px}
+.handset.keyboard #views{--sb:0px}
+.handset.keyboard .library{padding-block:4px}
+.handset.keyboard #views{margin-top:0}
+.handset.keyboard .panelhead{padding-block:0}
+.handset.keyboard #atlas,.handset.keyboard #views{top:var(--vo,0px);bottom:auto}
+.handset.keyboard #views{top:calc(var(--vo,0px) + var(--sheet-top))}
+
+
+/* Explicitly selected inside the local phone preview only. */
+.handset.phonePreview{--st:59px;--sb:34px;--sl:0px;--sr:0px}
+@media(orientation:landscape){
+ .handset.phonePreview{--st:0px;--sb:21px;--sl:59px;--sr:59px}
+ .handset.phonePreview .credit{right:calc(16px + var(--sr))}
+}
+
+/* On a rotated phone the keyboard can leave less than 150px of height.
+   Keep the close target clear of the map zoom buttons. */
+.handset.keyboard #atlasTop{z-index:2;position:relative;background:var(--pale);flex-shrink:0}
+.handset.keyboard :is(#atlasZoom,#atlasNorth,#tramLines,#atlasFly){display:none}
+@media(orientation:landscape){
+ .handset.keyboard #atlasBody{visibility:hidden}
+}
+
+</style><style id="duna-navigation">
+#duna-return{display:flex;align-items:center;gap:6px;width:max-content;
+ flex:none;min-height:34px;padding:0 12px;border:1px solid #ffffff4d;border-radius:22px;
+ font:550 13px/1.25 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+ letter-spacing:normal;text-transform:none;text-decoration:none;text-shadow:none;
+ color:#fff;background:#162227eb;white-space:nowrap;pointer-events:auto}
+#duna-return::before{content:"←";font-size:16px;line-height:1}
+#duna-return:hover{background:#31464b;text-decoration:underline;text-underline-offset:3px}
+#duna-return:focus-visible{outline:3px solid #df7e3d;outline-offset:2px}
+@media(pointer:coarse){#duna-return{min-height:40px}}
+
+#duna-hub{display:flex;flex:none;align-items:center;gap:24px}
+:is(.hidden,.photo,.filming) #duna-return{visibility:hidden;pointer-events:none}
+@media(max-width:960px){
+ #duna-hub{flex-direction:column;align-items:flex-start;gap:4px}
+ #duna-hub #brand{min-height:36px}
+ #duna-hub #duna-return{padding:0 9px;font-size:12px;gap:4px}
+ #controls header{align-items:flex-start}
+ #controls #drawer{max-height:calc(100dvh - var(--sky) - var(--st) - var(--sb) - 117px)}
+}
+:is(#brand .letter){display:inline-flex;align-items:center;gap:12px;vertical-align:middle;
+ font:720 19px/1.15 'Helvetica Neue',Helvetica,Arial,sans-serif;
+ letter-spacing:.175em;text-transform:none;padding-right:0;white-space:nowrap}
+:is(#brand .letter)::before{content:"";display:block;flex:none;width:34px;aspect-ratio:74/40;
+ background:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2074%2040%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%224.6%22%20aria-hidden%3D%22true%22%3E%3Cpath%20d%3D%22M0%2012%20Q10%200%2024%208%20T48%209%20T73%206%20M0%2023%20Q10%2011%2024%2019%20T48%2020%20T73%2017%20M0%2034%20Q10%2022%2024%2030%20T48%2031%20T73%2028%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
+@media(max-width:760px){:is(#brand .letter){font-size:17px;letter-spacing:.17em;gap:10px}
+ :is(#brand .letter)::before{width:31px}}
+.walks{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.walks a{display:inline-flex;align-items:center;min-height:44px;font-size:13px;color:var(--gold);text-underline-offset:3px}
+</style>
+<script>
+// Restore the inline view's query and optional #parliament-… hash before scene setup.
+if(location.search==='?inline=1&scene=v1' && location.hash.startsWith('#?')){
+  history.replaceState(null,'',location.hash.slice(1))
+}
+if(parent!==window && new URLSearchParams(location.search).get('inline')==='1'){
+  document.documentElement.setAttribute('data-inline','')
+}
+</script>
+<script src="inline.js" defer></script>
+</head>
+<body>
+<canvas id="city" aria-label="Budapest in 3D. Drag to orbit, scroll to zoom, use left and right to change the view." tabindex="0"></canvas>
+<canvas id="weatherLayer" aria-hidden="true"></canvas>
+<div id="veil"></div>
+<main id="controls">
+<header>
+ <div id="duna-hub"><a id="duna-return" href="../../../index.html" target="_top" onkeydown="if(event.key==='Enter')event.stopPropagation()"  aria-label="Split view">Split view</a><button class="wordmark" id="brand" title="Return to Parliament" aria-label="Duna · Return to Parliament"><span class="letter">Duna</span></button></div>
+ <nav id="corner" aria-label="City controls">
+  <button id="atlasOpen" aria-haspopup="dialog" title="Budapest map (G)" aria-keyshortcuts="G">Map</button>
+  <button id="menuToggle" aria-controls="drawer" aria-expanded="false">Menu<span class="menuLines" aria-hidden="true"></span></button>
+ </nav>
+ <section class="sheet" id="drawer" aria-label="Explore Budapest" hidden>
+  <div class="drawerHead"><span id="region"></span><div><button id="prev" aria-label="Previous view" data-icon="left"></button><button id="next" aria-label="Next view" data-icon="right"></button></div></div>
+  <div id="pestViews" role="group" aria-label="Parliament at night" hidden><button data-lens="wide">River</button><button data-lens="arcade">Arcade</button><button data-lens="column">Stone</button><button data-lens="wing">Wing</button><button data-lens="dome">Dome</button><button data-lens="lantern">Crown</button></div>
+<div id="ramparts" role="group" aria-label="Fisherman’s Bastion viewpoints" hidden>
+<button data-angle="river">River</button><button data-angle="north">North</button><button data-angle="south">South</button><button data-angle="court">Court</button><button data-angle="steps">Stairs</button>
+</div>
+  <button id="browse" class="row" aria-haspopup="dialog">Browse places <span id="placeCount"></span></button>
+  <div id="tramShortcuts" role="group" aria-label="Ride a tram"><span>Ride a tram</span>
+    <button data-ride="2" title="Tram 2 · Danube" aria-label="Ride tram 2">2</button>
+<button data-ride="4" title="Tram 4 · Újbuda-központ" aria-label="Ride tram 4">4</button>
+<button data-ride="6" title="Tram 6 · Széll Kálmán tér" aria-label="Ride tram 6">6</button>
+  </div>
+  <nav class="walks" aria-label="Walking tours">
+    <a href="house/Walk.html?room=stairs">Inside Parliament</a>
+    <a href="walk/Walk.html">Vigadó tér</a>
+    <a href="../../../credits.html">Credits</a>
+  </nav>
+  <button id="movie" class="row">Play The Crossing <span>0:15</span></button>
+  <button id="tour" class="row" title="Tour all viewpoints (T)" aria-pressed="false">Guided tour</button>
+  <div class="utility">
+   <button id="settings" class="row" aria-haspopup="dialog">Light, weather &amp; settings</button>
+   <button id="audio" class="row" aria-pressed="false" title="River sounds (M)">River sounds</button>
+   <button id="photo" class="row" title="Take a photo (C)">Take a photo</button>
+   <button id="full" class="row" title="Full screen (F)">Full screen</button>
+  </div>
+ </section>
+</header>
+<footer>
+ <button id="place" title="Browse places" aria-haspopup="dialog"><span id="loc"></span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="m4 11 5-5 5 5"/></svg></button>
+ <button id="timeToggle" title="Change time of day" aria-controls="bar" aria-expanded="false"><span class="sun" aria-hidden="true"></span><time id="clock">19:46</time></button>
+ <section class="sheet" id="bar" aria-label="Time of day" hidden>
+  <button id="play" title="Play day cycle" aria-label="Play day cycle" data-icon="play"></button>
+  <div class="ruler"><canvas id="scale"></canvas><div id="hours" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div><input aria-label="Time of day" id="hour" type="range" min="0" max="1439" step="1" value="1186"></div>
+  <button id="speed" aria-label="Playback speed" title="Playback speed">1×</button>
+ </section>
+</footer>
+<section id="player" class="glass" aria-label="Blue Hour playback" hidden>
+<button class="round" id="hold" title="Pause (Space)" aria-label="Pause film" data-icon="pause"></button>
+<div id="now"><span>BLUE HOUR</span><strong id="chapter"></strong></div>
+<input id="seek" type="range" min="0" max="31.99" step="0.01" value="0" aria-label="Film position">
+<time id="position">0:00</time>
+<button id="music" aria-label="Mute film score" title="Mute film score (M)" data-icon="sound"></button>
+<button id="leave" aria-label="Leave film" title="Explore from here (Esc)" data-icon="close"></button>
+</section>
+</main>
+<a class="credit" href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">© OpenStreetMap contributors</a>
+<dialog id="atlas" aria-labelledby="atlasTitle">
+  <div id="atlasTop">
+    <div><span id="atlasTitle">Budapest</span><span class="atlasKicker">City map</span></div>
+    <div id="atlasSwitch">
+      <button id="atlasRiver">Riverfront</button><button id="atlasCity">23 districts</button>
+    </div>
+    <button id="atlasExit" aria-label="Close map" title="Close map (Esc)">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div id="atlasSearch">
+    <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+    <input id="atlasQuery" type="search" enterkeyhint="search" placeholder="Street or landmark" aria-label="Search streets and landmarks" autocomplete="off" spellcheck="false" aria-controls="atlasResults">
+    <div id="atlasResults" hidden></div>
+  </div>
+  <div id="atlasBody">
+    <div id="atlasPlot">
+      <canvas id="atlasCanvas" aria-label="Budapest street map. Arrow keys pan, plus and minus zoom. Choose a view from the list to visit." tabindex="0"></canvas>
+      <div id="atlasStatus" role="status">Drawing Budapest…</div>
+      <div id="atlasNorth" aria-label="North is up">N<svg viewBox="0 0 24 28"><path fill="currentColor" d="M12 2 3 25l9-6Z"/><path d="M12 2l9 23-9-6Z"/></svg></div>
+      <div id="atlasZoom"><button id="atlasIn" aria-label="Zoom in">+</button><button id="atlasOut" aria-label="Zoom out">−</button></div>
+      <div id="tramLines" role="group" aria-label="Show a tram route">
+        <span>Tram</span>
+        <button data-line="2" aria-pressed="false" title="Jászai Mari tér – Közvágóhíd">2</button>
+        <button data-line="4" aria-pressed="false" title="Újbuda-központ – Széll Kálmán tér">4</button>
+        <button data-line="6" aria-pressed="false" title="Széll Kálmán tér – Móricz Zsigmond körtér">6</button>
+      </div>
+      <button id="atlasFly" hidden>View in 3D ↗</button>
+      <div id="atlasFoot"><span id="atlasMeasure"></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
+    </div>
+    <div id="atlasIndex">
+      <label for="atlasChoice" id="atlasLabel">Viewpoints</label>
+      <select id="atlasChoice" aria-label="Visit a viewpoint"></select>
+      <div id="atlasList"></div>
+    </div>
+  </div>
+</dialog>
+<dialog id="prefs">
+<div class="panelhead"><h1>Scene settings</h1><button class="close" aria-label="Close" data-icon="close"></button></div>
+<h3>Time of day</h3><div id="moments"></div>
+<label>Viewpoint<select id="places"></select></label>
+<label>Weather<select id="weather"><option value="clear">Clear skies</option><option value="mist">Morning mist</option><option value="drizzle">Drizzle</option><option value="after">After the rain</option><option value="storm">Thunderstorm</option><option value="auto">Changing skies</option></select></label>
+<label>Season<select id="season"><option value="0">Spring</option><option value="1" selected>Summer</option><option value="2">Autumn</option><option value="3">Winter</option><option value="-1">Four seasons</option></select></label>
+<label>Quality<select id="quality"><option value="balanced">Balanced</option><option value="ultra">High detail</option><option value="cinema">Cinema · 30 fps</option><option value="eco">Battery · 24 fps</option></select></label>
+<label>Indirect light<input id="indirect" type="checkbox" checked></label>
+<label>Tour all views<input id="auto" type="checkbox"></label>
+<label>Live Budapest time<input id="local" type="checkbox"></label>
+<label>Camera drift<input id="drift" type="checkbox" checked></label>
+<label>Hide controls when idle<input id="idle" type="checkbox" checked></label>
+<button id="meshSwitch" hidden></button>
+<button id="expand" hidden>Full screen</button>
+<small id="engine"></small>
+<details><summary>Controls and credits</summary><p>Drag to orbit, scroll or pinch to zoom. Tap the place name to browse, the clock to change the light or Menu for trams and settings. Times are simulated. Tap the scene to hide controls. On a phone, double-tap to zoom in or back out. The Crossing follows a ferry past Parliament. Drag to take over the camera.</p><p>A simulation of central Budapest. The clock and weather are artistic controls. Live time uses Europe/Budapest. Boats and trams follow simulated routes.</p><p>2, 4, 6 follow a tram · J Blue Hour · G city map · U photo and aerial views · K close-ups · ← → views · T tour · space clock · R rain · C camera · M sound · H hide</p><p>Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL. Relief from Mapzen, EU-DEM. Skies from Poly Haven by Greg Zaal, Sergej Majboroda and Jarod Guest. The Crossing with piano and cello samples from Versilian Studios.</p></details>
+</dialog>
+<dialog id="views" aria-label="Explore Budapest">
+<div class="library"><div class="panelhead"><h1>Budapest<span id="total"></span></h1><button class="close" aria-label="Close" data-icon="close"></button></div>
+<div class="find"><span data-icon="search"></span><input id="search" type="search" enterkeyhint="search" aria-label="Search viewpoints" placeholder="Find a place or tram" autocomplete="off" spellcheck="false"></div>
+<div id="tabs" role="group" aria-label="Filter viewpoints"><button aria-pressed="true">All views</button><button>Landmarks</button><button>Close-ups</button><button>Rides</button><button>Nightlife</button><button>Aerial</button></div></div>
+<div id="shelf"><div class="gallery" id="rides"></div><div class="gallery" id="grid"></div><div class="gallery" id="surveyGrid"></div><p id="noMatches" hidden>Try another place or choose a different category.</p></div>
+</dialog>
+<div id="photoBar" class="glass" hidden><button id="cancelPhoto" aria-label="Leave photo mode" data-icon="close"></button><button id="shutter" title="Capture photo" aria-label="Capture photo"></button><button id="reset" aria-label="Reset camera" title="Reset camera" data-icon="reset"></button></div>
+<dialog id="result"><img id="shot" alt="Your Budapest view"/><div class="buttons"><span id="size"></span><a download id="save">Save PNG</a><button id="share" hidden>Share</button><button id="done">Done</button></div></dialog>
+<div role="status" id="toast"></div>
+<div id="load"><p id="loadText" role="status">Loading Budapest…</p><progress max="100" value="6" aria-label="Loading Budapest"></progress></div>
+<script>const $=s=>document.getElementById(s), $$=s=>document.querySelectorAll(s);
+const paths={
+ search:'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM15.5 15.5l5 5',
+ mute:'M3 10h4l5-4v12l-5-4H3ZM16 10l5 5m0-5-5 5', sound:'M3 10h4l5-4v12l-5-4H3ZM16 9q2.8 3 0 6M19 6q5.5 6 0 12',
+ close:'M6 6l12 12M18 6 6 18',
+ right:'M2.5 12h18m-7-7 7 7-7 7',left:'M21.5 12h-18m7-7-7 7 7 7',play:'M7 4.5v15l12-7.5Z',pause:'M6 5h3v14H6zM15 5h3v14h-3z', reset:'M4 10a8.5 8.5 0 1 1 2 8 M4 4v6h6'
+};
+function icon(btn,id){btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path '+(['play','pause'].includes(id)?'fill="currentColor" stroke-width="1" ':'')+'d="'+paths[id]+'"/></svg>'}
+$$('[data-icon]').forEach(e=>icon(e,e.dataset.icon));
+</script>
+<!-- Classic scripts share scene state. Start the engine last. -->
+<script src="shaders.js"></script>
+<script src="reel.js"></script>
+<script src="webgpu.js"></script>
+<script src="parliament.js"></script>
+<script src="deck.js"></script>
+<script src="webgl.js"></script>
+<script src="sound.js"></script>
+<script src="trams.js"></script>
+<script src="city.js"></script>
+</body></html>

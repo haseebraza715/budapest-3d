@@ -1,0 +1,28 @@
+Landmark	OpenStreetMap object	Map east (m)	Map south (m)	Earlier offset (m)	Current offset (m)	Model east (m)	Model south (m)	Compared points
+Hungarian Parliament	w237397586	161.05	-902.09	4.10	0.05	161.09	-902.06	Dome drum, offset 14 m toward the river from scene anchor
+Buda Castle – Prince Eugene	n2315294665	-257.70	285.29	32.30	0.04	-257.73	285.31	Mounted statue on terrace 68 m from castle origin
+Matthias Church	w37135081	-696.94	-337.79	4.35	0.06	-697.00	-337.79	Church footprint centroid vs nave centre
+Fisherman’s Bastion	r17948384	-652.88	-379.53	17.54	16.66	-639.89	-369.10	Irregular wall centroid vs model terrace origin, approximate
+St Stephen’s Basilica	w313947864	789.52	-203.15	0.50	0.50	790.00	-203.00	Building centroid vs nave centre
+Budapest Castle Hill Funicular	w347623528+w983734960	-323.74	134.60	60.62	0.38	-323.96	134.28	Pair of main rail centre lines vs model rail midpoint
+Saint Gellért	n1488905310	150.67	1044.02	114.83	0.00	150.67	1044.02	Statue base on waterfall terrace
+Liberty Statue	n1488974596	341.21	1360.33	0.39	0.39	341.00	1360.00	Monument base on Gellért Hill
+Citadella	w829110605	216.26	1334.18	97.75	0.01	216.25	1334.17	Fortification area centroid vs model base slab centre, approximate
+Hotel Gellért	w46769968	656.46	1683.80	25.89	17.34	639.16	1684.92	Hotel footprint centroid vs 3 main wings bounding centre, excludes bath annex
+BME K	w24727135	902.17	1951.81	2.31	2.31	903.09	1949.69	Building centroid vs main model depth midpoint, excludes other buildings
+ELTE North	r6907943	1385.34	2727.50	5.89	0.00	1385.34	2727.50	Building centroid vs main block centre
+ELTE South	w243289124	1430.72	2964.21	10.29	0.00	1430.72	2964.21	Building centroid vs main block centre
+Corvinus University	w25043411	1113.06	1427.21	1.82	1.82	1113.49	1425.44	Building centroid vs midpoint 27.75 m behind portico
+Central Market Hall	w24323859	1164.40	1376.60	1.41	1.41	1164.64	1375.21	Building centroid vs centre 71 m behind front gable
+Szimpla Kert	n419017259	1492.95	227.95	0.07	0.07	1493.00	228.00	Venue POI vs stage origin, not courtyard centroid
+A38	w58503209	1465.95	2498.74	7.14	0.04	1465.91	2498.72	Mapped hull centroid vs model hull centre, independent of onshore information sign
+Chain Bridge west	w197110387	-85.93	27.82	1.58	1.58	-85.01	29.11	Bridge support footprint centroid vs pier origin
+Chain Bridge east	w197110388	108.85	-28.00	0.91	0.91	109.01	-27.11	Bridge support footprint centroid vs pier origin
+Liberty Bridge west	w197315956	789.67	1526.87	8.02	0.00	789.67	1526.87	Bridge support footprint centroid vs pier origin
+Liberty Bridge east	w197315955	929.22	1420.49	8.57	0.00	929.22	1420.49	Bridge support footprint centroid vs pier origin
+Petőfi Bridge west	w675676766	1432.68	2288.51	31.25	0.06	1432.64	2288.54	Bridge support footprint centroid vs pier origin
+Petőfi Bridge east	w675676767	1558.07	2199.47	17.22	0.06	1558.11	2199.44	Bridge support footprint centroid vs pier origin
+Little Princess	n276521334	350.48	337.43	28.13	0.01	350.47	337.43	Bronze figure centre on model upper promenade
+Várkert Bazár	w375466379	-69.59	452.94	227.09	0.00	-69.59	452.94	Central Gloriett and ramp footprint vs arcade midpoint, approximate
+Elisabeth Bridge	w59718711+w654470335	466.07	878.05	2.31	2.31	465.00	876.00	Midline between footways at model centre, lateral error only
+Margaret Bridge	w223333217+w223333219	8.95	-1745.85	0.15	0.16	9.00	-1746.00	Midline between tramways near bend, lateral error only
