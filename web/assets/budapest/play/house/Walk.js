@@ -1,5 +1,12 @@
-const assetsURL={
+const assetsURL = {
   "cityStreamSize": 214025038,
+  "interior": {
+    "indices": 6127242,
+    "bytes": 85314438,
+    "bodyStart": 14548104,
+    "bodyIndices": 196596,
+    "bodyBytes": 3289504
+  },
   "city": [
     "../stream/house-7d560c3d955ed1ae.bin",
     "../stream/house-dc01cfcd02629565.bin",
@@ -46,8 +53,9 @@ const assetsURL={
   "map20": "../stream/map20-a96a316ce5fef7fd.jpg",
   "map21": "../stream/map21-81f362445a130c29.jpg",
   "map22": "../stream/map22-a2ecf3e6a35a7e32.jpg",
-  "map23": "../stream/map23-b7b78999d6cc56bd.jpg"
-};
+  "map23": "../stream/map23-b7b78999d6cc56bd.jpg",
+  "body": "../stream/body-e1526e9d1de75f31.bin"
+}
 
 const plateCount = 26
 const probeBounds = [
@@ -88,44 +96,6 @@ const probeBounds = [
     [0.0, 1.8, -7.9],
   ],
 ]
-const exposureWGSL =
-  '// Linear FP16 scene, metered on the GPU. One stop of exposure doubles scene light.\nstruct Settings { dt:f32, lens:f32, lock:f32, night:f32 };\n@group(0) @binding(0) var capture:texture_2d<f32>;\n@group(0) @binding(1) var bilinear:sampler;\n@group(0) @binding(2) var<uniform> settings:Settings;\n@group(0) @binding(3) var<storage,read_write> meter:vec4f;\n@group(0) @binding(4) var<storage,read> exposure:vec4f;\n@group(0) @binding(5) var flare:texture_2d<f32>;\nvar<workgroup> samples:array<vec2f,128>;\n@compute @workgroup_size(128)\nfn adapt(@builtin(local_invocation_index) i:u32){\n    let cell=vec2f(f32(i%16u),f32(i/16u));\n    var value=0.; var weight=0.;\n    for(var j=0u;j<4u;j++){\n        let uv=(cell+vec2f(f32(j%2u)*.5+.25,f32(j/2u)*.5+.25))/vec2f(16.,8.);\n        let v=uv-.5;\n        let w=1./(.125+dot(v,v));\n        let luminance=dot(textureSampleLevel(capture,bilinear,uv,0.).rgb,vec3f(.2126,.7152,.0722));\n        value+=w*log2(clamp(luminance,.005,5.));\n        weight+=w;\n    }\n    samples[i]=vec2f(value,weight);\n    workgroupBarrier();\n    for(var size=64u;size>0u;size/=2u){\n        if(i<size){samples[i]+=samples[i+size];}\n        workgroupBarrier();\n    }\n    if(i==0u){\n        let mean=samples[0].x/samples[0].y;\n        let wanted=mix(clamp((log2(.245)-mean)*.62,-1.68,1.08),.54,settings.night);\n        let previous=meter.x;\n        let rate=select(1.36,3.37,wanted<previous);\n        let t=select(1.-exp(-settings.dt*rate),1.,meter.w<.5);\n        meter=vec4f(select(mix(previous,wanted,t),0.,settings.lock>.5),mean,wanted,1.);\n    }\n}\n@vertex fn quad(@builtin(vertex_index) id:u32)->@builtin(position) vec4f{\n    let p=vec2f(f32((id<<1u)&2u),f32(id&2u));return vec4f(2.*p-1.,0.,1.);\n}\n// Soft optical scatter over five octaves. Work in the same FP16 linear\n// space as the sensor, before exposure, so a lamp affects its surroundings.\nfn gather(q:vec2f)->vec3f{\n let size=vec2f(textureDimensions(capture));\n let at=q*2./size;\n let t=.918/size;\n let c=textureSampleLevel(capture,bilinear,at,0.).rgb*.4;\n let a=textureSampleLevel(capture,bilinear,at+t,0.).rgb;\n let b=textureSampleLevel(capture,bilinear,at-t,0.).rgb;\n let d=textureSampleLevel(capture,bilinear,at+vec2f(-t.x,t.y),0.).rgb;\n let e=textureSampleLevel(capture,bilinear,at+vec2f(t.x,-t.y),0.).rgb;\n return c+.15*(a+b+d+e);\n}\n@fragment fn extract(@builtin(position) p:vec4f)->@location(0) vec4f{\n let x=gather(p.xy);\n let luminance=dot(x,vec3f(.23,.686,.084));\n return vec4f(min(x,vec3f(5.7))*smoothstep(.52,1.42,luminance),1.);\n}\n@fragment fn soften(@builtin(position) p:vec4f)->@location(0) vec4f{\n return vec4f(gather(p.xy),1.);\n}\nfn rgbAt(uv:vec2f)->vec3f{return textureSampleLevel(capture,bilinear,uv,0.).rgb;}\n@fragment fn develop(@builtin(position) point:vec4f)->@location(0) vec4f{\n    let size=vec2f(textureDimensions(capture));\n    let xy=point.xy/size-.5;let r2=dot(xy,xy);\n    // Mild barrel distortion with enough overscan to retain image at corners.\n    let uv=.5+xy*(1.+settings.lens*(.21*r2-.106));\n    let primary=textureSampleLevel(capture,bilinear,uv,0.);\n    var c=primary.rgb;\n    if(settings.lens>0.){\n        let d=xy*r2*.0024;\n        c.r=rgbAt(uv+d).r;c.b=rgbAt(uv-d).b;\n        c*=vec3f(.944,1.015,1.098);\n    }\n    if(primary.a>1.02){\n        // Compare opposite depth samples so a smooth slope cancels out.\n        var cover=0.;\n        let depth=primary.a-1.;\n        let radius=clamp(.057*size.y/(depth+.075),2.4,20.);\n        for(var k=0;k<6;k++){\n           let angle=f32(k)*1.9416;\n           let offset=vec2f(cos(angle),sin(angle))*radius*(.36+.134*f32(k))/size;\n           let a=primary.a-textureSampleLevel(capture,bilinear,uv+offset,0.).a;\n           let b=primary.a-textureSampleLevel(capture,bilinear,uv-offset,0.).a;\n           let rolloff=.095+.013*depth;\n           cover+=smoothstep(.003,rolloff,(a+b)*.5)*(1.-smoothstep(rolloff,.73+rolloff,max(abs(a),abs(b))));\n        }\n        c*=1.-cover*.087;\n    }\n\n    let scatter=textureSampleLevel(flare,bilinear,uv,.35).rgb*.024\n                +textureSampleLevel(flare,bilinear,uv,1.6).rgb*.048\n                +textureSampleLevel(flare,bilinear,uv,2.9).rgb*.064\n                +textureSampleLevel(flare,bilinear,uv,4.).rgb*.053;\n    c+=scatter*select(.36,.845,primary.a>1.02);\n    c*=exp2(exposure.x)*(1.045-(.321+.264*settings.lens)*r2);\n    let grey=dot(c,vec3f(.213,.715,.072));\n    c=mix(vec3f(grey),c,1.03+.045*settings.lens);\n    var x=pow(max(c,vec3f(0.)),vec3f(.465));\n    x=(x-.36)*(1.113+.028*settings.lens)+.359;\n    let toe=max(x-.72,vec3f(0.));\n    x=min(x,vec3f(.72))+.28*(1.-exp(-toe/.28));\n    let grain=fract(52.982*fract(dot(point.xy,vec2f(.06711056,.00583715))))-.5;\n    return vec4f(x+grain*(.010+.009*settings.lens),1.);\n}\n\n@fragment fn resolveLens(@builtin(position) point:vec4f)->@location(0) vec4f{\n    return textureLoad(capture,vec2i(point.xy),0);\n}\n'
-// Decoding restores the rasteriser's exact RGBA8 bytes. Each row is
-// independently predicted from its previous RGB pixel.
-function readPlate(data, j) {
-  const row = 512 * 3
-  let b = j * 512 * row
-  const a = new Uint8ClampedArray(512 * 512 * 4)
-  for (let y = 0, i = 0; y < 512; y++) {
-    let r = 0,
-      g = 0,
-      blue = 0
-    for (let x = 0; x < 512; x++) {
-      r = (r + data[b++]) & 255
-      g = (g + data[b++]) & 255
-      blue = (blue + data[b++]) & 255
-      a[i++] = r
-      a[i++] = g
-      a[i++] = blue
-      a[i++] = 255
-    }
-  }
-  return a
-}
-
-const clamp = (a, b, c) => Math.max(b, Math.min(c, a)),
-  sqr = (x) => x * x,
-  mix = (x, y, t) => x + (y - x) * t
-const pi = Math.PI,
-  rad = pi / 180,
-  sin = Math.sin,
-  cos = Math.cos,
-  unit = (a) => {
-    let k = 1 / (Math.hypot(...a) || 1)
-    return a.map((x) => x * k)
-  },
-  dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const modes = {
   clear: [0, 0.045, 0.01],
   mist: [0, 0.91, 0.28],
@@ -166,147 +136,6 @@ const stamp = (t) =>
   String(Math.floor(t) % 24).padStart(2, '0') +
   ':' +
   String(Math.floor(t * 60 + 0.00001) % 60).padStart(2, '0')
-function poses(t) {
-  const list = []
-  for (let key of ['boat', 'speedboat', 'tram', 'combino', 'cable'])
-    for (let a of meta.paths[key]) {
-      const q = (t * 2) % a.length,
-        i = Math.floor(q),
-        A = a[i],
-        B = a[(i + 1) % a.length]
-      let u = q - i
-      if (sqr(A[0] - B[0]) + sqr(A[2] - B[2]) > 900) u = 0
-      const da = B[3] - A[3]
-      // The Liberty Bridge shuttles follow the historical bridge centreline.
-      const model = key === 'tram' ? (a === meta.paths.tram[0] ? 'tram47' : 'tram47b') : key
-      list.push({
-        key: model,
-        pos: [mix(A[0], B[0], u), mix(A[1], B[1], u), mix(A[2], B[2], u)],
-        yaw: A[3] + Math.atan2(sin(da), cos(da)) * u,
-      })
-    }
-  return list
-}
-// Walkers come after vehicles so the existing wake indices stay stable.
-// Reserve the final slots for traffic. Slot zero belongs to the static mesh.
-const passSides = new Map()
-function appendWalkers(actors, eye, inside, t) {
-  const paths = meta.paths.walk0
-  if (!paths) return
-  const candidates = []
-  for (let k = 0; k < paths.length; k++) {
-    const points = paths[k],
-      length = points[points.length - 1][3]
-    const count = Math.max(5, Math.round(length / (length > 950 ? 38 : 19)))
-    for (let i = 0; i < count; i++) {
-      const seed = 17 * k + 29 * i,
-        speed = 1.26 + 0.029 * (seed % 7)
-      const travel = t * speed
-      const d = (((i + 0.56 + 0.178 * sin(seed * 1.912)) * length) / count + travel) % length
-      let lo = 0,
-        hi = points.length - 1
-      while (hi - lo > 1) {
-        const mid = (lo + hi) >> 1
-        if (points[mid][3] <= d) lo = mid
-        else hi = mid
-      }
-      const a = points[lo],
-        b = points[hi],
-        u = (d - a[3]) / (b[3] - a[3])
-      let x = mix(a[0], b[0], u),
-        y = mix(a[1], b[1], u),
-        z = mix(a[2], b[2], u)
-      // Stay on the same side until a walker has passed. Use local river axes
-      // so the offset remains parallel to the tracks when the camera turns.
-      const id = k * 1024 + i
-      if (Math.abs(y - 9.33) < 0.1) {
-        const side = C * (x - eye[0]) - S * (z - eye[2])
-        const ahead = Math.abs(S * (x - eye[0]) + C * (z - eye[2]))
-        if (ahead > 4 || Math.abs(side) > 1.45) passSides.delete(id)
-        else {
-          if (!passSides.has(id)) passSides.set(id, Math.sign(side) || 1)
-          const ease = clamp((3.65 - ahead) / 2.97, 0, 1)
-          const shift =
-            passSides.get(id) * clamp(0.96 - Math.abs(side), 0, 0.96) * ease * ease * (3 - 2 * ease)
-          x += C * shift
-          z -= S * shift
-        }
-      }
-      const dx = x - eye[0],
-        dy = y + 1 - eye[1],
-        dz = z - eye[2],
-        near = dx * dx + dy * dy + dz * dz
-      if (near > 420 * 420 || !inside(dx, dy, dz, 3)) continue
-      const phase = Math.floor(((travel * 8) / 1.2393 + seed) % 8)
-      const key = 'walk' + (8 * (seed % 5) + phase)
-      candidates.push({ key, pos: [x, y, z], yaw: Math.atan2(b[0] - a[0], b[2] - a[2]), near, visible: true })
-    }
-  }
-  candidates.sort((a, b) => a.near - b.near)
-  for (let i = 0; i < Math.min(12, candidates.length) && actors.length < 33; i++) {
-    const actor = candidates[i]
-    actors.push(actor)
-  }
-}
-// Both directions on the measured lower banks. Use cumulative distance for
-// even speed around the bends and only upload the nearest visible cars.
-function appendCars(actors, eye, inside, t) {
-  const seen = []
-  for (const [lane, points] of meta.paths.car0.entries()) {
-    const length = points[points.length - 1][3],
-      count = Math.round(length / 90)
-    for (let i = 0; i < count; i++) {
-      const seed = i * 41 + lane * 187
-      const distance =
-        (((i + 0.52 + 0.33 * sin(seed * 13.3)) * length) / count + t * (10.9 + 0.14 * lane)) % length
-      let lo = 0,
-        hi = points.length - 1
-      while (hi - lo > 1) {
-        const k = (lo + hi) >> 1
-        if (points[k][3] > distance) hi = k
-        else lo = k
-      }
-      const a = points[lo],
-        b = points[hi],
-        k = (distance - a[3]) / (b[3] - a[3])
-      const x = mix(a[0], b[0], k),
-        z = mix(a[2], b[2], k),
-        y = a[1]
-      const dx = x - eye[0],
-        dy = y - eye[1],
-        dz = z - eye[2],
-        near = dx * dx + dy * dy + dz * dz
-      if (near > 1200 * 1200 || !inside(dx, dy, dz, 5)) continue
-      const key = 'car' + ((Math.imul(seed, 2654435761) >>> 29) & 7)
-      const prev = points[Math.max(lo - 1, 0)],
-        next = points[Math.min(hi + 1, points.length - 1)]
-      const vx = mix(b[0] - prev[0], next[0] - a[0], k),
-        vz = mix(b[2] - prev[2], next[2] - a[2], k)
-      seen.push({ key, pos: [x, y, z], yaw: Math.atan2(vx, vz), near, visible: true })
-    }
-  }
-  seen.sort((a, b) => a.near - b.near)
-  for (let i = 0; i < Math.min(mode === 'eco' ? 12 : 30, seen.length) && actors.length < 63; ++i) {
-    const item = seen[i]
-    actors.push(item)
-  }
-}
-function localPoint(p, a, x, z) {
-  return [p[0] + x * cos(a) + z * sin(a), p[1], p[2] + z * cos(a) - x * sin(a)]
-}
-function appendLive(actors, eye, inside, t) {
-  const road = meta.paths.chain
-  if (Math.hypot(road[0] - eye[0], road[2] - eye[2]) < 1150) {
-    for (const s of [-1, 1])
-      for (const start of [0, 100, 179, 248, 352, 431]) {
-        const a = (t * (6.8 + 0.47 * s) + start + 128 * s) / 486
-        const pos = localPoint(road, road[3], ((a - Math.floor(a)) * 486 - 243) * s, 1.8 * s)
-        if (!inside(pos[0] - eye[0], pos[1] - eye[1], pos[2] - eye[2], 9)) continue
-        const key = start === 179 ? (s > 0 ? 'chainbus' : 'chainreturn') : 'taxi'
-        actors.push({ key, pos, yaw: road[3] + (s < 0 ? pi : 0), visible: true })
-      }
-  }
-}
 function frame(dt) {
   const actors = room ? [] : poses(time)
   const { eye, forward, up, right, range, fov } = walkPose()
@@ -327,56 +156,15 @@ function frame(dt) {
     fog = wind[1],
     cloud = wind[2]
   const flash = reduced ? 0 : Math.max(0, 1 - (time % 16.86) * 2.7) * Math.max(0, rain - 0.81) * 1.25
-  const tiles = [],
-    shadowTiles = [],
-    mirrorTiles = []
-  const rx = Math.hypot(1, fx),
-    ry = Math.hypot(1, fy),
-    sx = eye[0],
-    sy = eye[1],
-    sz = eye[2]
-  function inside(x, y, z, r) {
-    let D = forward[0] * x + forward[1] * y + forward[2] * z
-    return (
-      D >= -r &&
-      Math.abs(right[0] * x + right[1] * y + right[2] * z) <= D * fx + r * rx &&
-      Math.abs(up[0] * x + up[1] * y + up[2] * z) <= D * fy + r * ry
-    )
-  }
-  // Keep the facade inside the shadow frustum from across the Danube.
   const focus =
     river || canopy ? [175, 43, -900.5] : eye.map((x, i) => x + forward[i] * (site === 'square' ? 34 : range))
   const fr = canopy ? 234 : river ? 164 : site === 'square' ? 72 : 42
-  const push = (list, a, b) => {
-    const prev = list[list.length - 1]
-    if (prev && prev[0] + prev[1] === a) prev[1] += b
-    else list.push([a, b])
-  }
-  for (let k = 0; k < meta.tiles.length; k++) {
-    const [a, b, x, y, z, r, mx] = meta.tiles[k],
-      dx = x - sx,
-      dy = y - sy,
-      dz = z - sz
-    if (mx < 0 || room) {
-      if (mx === -room) {
-        push(tiles, a, b)
-        if (!handset && [2, 4, 6, 7].includes(room) && mode !== 'eco') push(mirrorTiles, a, b)
-      }
-      continue
-    }
-    const near = dx * dx + dy * dy + dz * dz
-    if (mx > 0 && near > sqr(mx * (mode === 'eco' ? 0.8 : 1) + r)) continue
-    if (inside(dx, dy, dz, r)) {
-      push(tiles, a, b)
-    }
-    if (inside(dx, (site === 'square' ? 18.206 : 0) - y - sy, dz, r + 18) && near < sqr(2400 + r))
-      push(mirrorTiles, a, b)
-    if (sqr(x - focus[0]) + sqr(z - focus[2]) < sqr(fr * 1.45 + r + 90)) push(shadowTiles, a, b)
-  }
-  for (const a of actors) {
-    const [x, y, z] = a.pos
-    a.visible = inside(x - sx, y - sy, z - sz, 58) || inside(x - sx, -y - sy, z - sz, 58)
-  }
+  const { tiles, mirrorTiles, shadowTiles, inside } = visibleTiles(
+    { eye, forward, right, up, fx, fy, focus, radius: fr },
+    actors,
+    { room, reflectRoom: !handset && [2, 4, 6, 7].includes(room) && mode !== 'eco',
+      mirrorHeight: site === 'square' ? 9.103 : 0 }
+  )
   if (!room) railFleet(actors, eye, inside, time, site === 'square' ? 9.103 : 0, fy)
   if (!room) appendWalkers(actors, eye, inside, time)
   if (!room) appendLive(actors, eye, inside, time)
@@ -1073,155 +861,6 @@ async function getFile(name) {
   if (!response.ok) throw Error('Missing asset ' + name + ' (' + response.status + ')')
   return response
 }
-// Keep at most three cacheable transfers in flight. The decompressor
-// reads one byte stream in order, independent of HTTP response ordering.
-function cityStream() {
-  const parts = assetsURL.city,
-    waiting = []
-  let next = 0
-  // Large transfers can evict each other from a browser's HTTP cache.
-  // Persist just the content-addressed city chunks when storage is available.
-  const storage = (async () => {
-    try {
-      const cache = await caches.open('duna-mesh-v1:' + new URL('.', location.href).pathname)
-      const keep = new Set(parts.map((p) => new URL(p, location.href).href))
-      for (const request of await cache.keys()) if (!keep.has(request.url)) await cache.delete(request)
-      return cache
-    } catch {
-      return null
-    }
-  })()
-  async function readPart(path) {
-    const cache = await storage
-    if (cache) {
-      const stored = await cache.match(path).catch(() => null)
-      if (stored) return new Uint8Array(await stored.arrayBuffer())
-    }
-    const response = await fetch(path)
-    if (!response.ok) throw Error('Missing asset ' + path)
-    const data = await response.arrayBuffer()
-    if (cache) await cache.put(path, new Response(data)).catch(() => {})
-    return new Uint8Array(data)
-  }
-  function schedule() {
-    if (next === parts.length) return
-    waiting.push(readPart(parts[next++]).catch((error) => ({ error })))
-  }
-  for (let i = 0; i < 3; i++) schedule()
-  return new ReadableStream({
-    async pull(controller) {
-      const part = await waiting.shift()
-      if (part.error) {
-        controller.error(part.error)
-        return
-      }
-      controller.enqueue(part)
-      schedule()
-      if (!waiting.length) controller.close()
-    },
-  })
-}
-async function assetBytes(name) {
-  return new Uint8Array(await (await getFile(name)).arrayBuffer())
-}
-async function decode(name, n) {
-  const stream = (await getFile(name)).body
-  const source = stream.pipeThrough(new DecompressionStream('gzip'))
-  if (!n) return new Uint8Array(await new Response(source).arrayBuffer())
-  const data = new Uint8Array(n),
-    r = source.getReader()
-  let offset = 0
-  while (true) {
-    const { done, value } = await r.read()
-    if (done) break
-    data.set(value, offset)
-    offset += value.byteLength
-  }
-  if (offset !== n) throw Error('Incomplete ' + name + ' data')
-  return data
-}
-// compact.cpp writes up to 32766 indices per block, with a uint16 vertex
-// count, two index byte planes and twenty vertex byte planes. Stream into
-// final upload arrays, keeping only one block of decompressed scratch space.
-async function decodeCity(stream, count, size, device = null) {
-  const block = 32766
-  const length = size - 2 * count - 2 * Math.ceil(count / block) // gzip ISIZE
-  if (!(length > 0 && length <= 20 * count && length % 20 === 0)) throw Error('Invalid mesh length')
-  // A block always ends after a complete triangle. Draw with its base
-  // vertex so that even the largest city uses 16-bit element references.
-  const bases = new Uint32Array(Math.ceil(count / block))
-  let mapping = null
-  if (device) {
-    try {
-      const verts = device.createBuffer({
-        size: length,
-        usage: GPUBufferUsage.VERTEX,
-        mappedAtCreation: true,
-      })
-      const elements = device.createBuffer({
-        size: Math.ceil(count / 2) * 4,
-        usage: GPUBufferUsage.INDEX,
-        mappedAtCreation: true,
-      })
-      mapping = { device, verts, elements, v: verts.getMappedRange(), i: elements.getMappedRange() }
-    } catch (e) {
-      console.warn('Using a staged upload', e.message)
-    }
-  }
-  const city = new Uint8Array(mapping?.v ?? new ArrayBuffer(length)),
-    words = new Uint32Array(city.buffer)
-  const indices = new Uint16Array(mapping?.i ?? new ArrayBuffer(count * 2), 0, count)
-  const buf = new Uint8Array(2 + 22 * block)
-  const reader = stream.pipeThrough(new DecompressionStream('gzip')).getReader()
-  let first = 0,
-    base = 0,
-    filled = 0,
-    need = 2
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    let offset = 0
-    while (offset < value.length) {
-      const take = Math.min(need - filled, value.length - offset)
-      buf.set(value.subarray(offset, offset + take), filled)
-      offset += take
-      filled += take
-      if (filled < need) break
-      const n = Math.min(block, count - first),
-        u = buf[0] | (buf[1] << 8)
-      if (need === 2) {
-        if (!u || u > n || 20 * (base + u) > length) throw Error('Invalid mesh block')
-        need = 2 + 2 * n + 20 * u
-        continue
-      }
-      bases[first / block] = base
-      let idx = 0
-      for (let i = 0; i < n; i++) {
-        idx = (idx + buf[2 + i] + (buf[2 + n + i] << 8)) & 65535
-        if (idx >= u) throw Error('Invalid mesh index')
-        indices[first + i] = idx
-      }
-      // Assemble one aligned word at a time. Position words are XOR deltas.
-      for (let k = 0; k < 5; k++) {
-        let src = 2 + 2 * n + 4 * k * u,
-          dst = 5 * base + k,
-          prev = 0
-        const mask = k < 3 ? -1 : 0
-        for (let i = 0; i < u; i++, src++, dst += 5) {
-          const word = buf[src] | (buf[src + u] << 8) | (buf[src + 2 * u] << 16) | (buf[src + 3 * u] << 24)
-          words[dst] = prev = (prev & mask) ^ word
-        }
-      }
-      first += n
-      base += u
-      filled = 0
-      need = 2
-      if (typeof progress === 'function' && ((first / block) & 15) === 0) progress(20 + (54 * first) / count)
-    }
-  }
-  if (first !== count || base * 20 !== length || filled) throw Error('Incomplete mesh')
-  return { city, indices, geometry: { bases, block }, mapping }
-}
 const bar = document.querySelector('progress')
 function progress(n) {
   bar.value = n
@@ -1242,50 +881,60 @@ function loadingError(
 }
 window.addEventListener('duna-lost', (e) => {
   // Until the cover closes, inline.js reports failure by observing the progress bar.
-  if ($('load').style.display !== 'none') e.stopImmediatePropagation()
+  if (!window.pairedCamera && $('load').style.display !== 'none') e.stopImmediatePropagation()
   loadingError(e, 'Lost graphics device. Reload to continue.')
 })
 city.addEventListener('webglcontextlost', () => window.dispatchEvent(new Event('duna-lost')))
+let visibleTiles
+const pairedView = query.get('paired') === '1' && window.frameElement?.hasAttribute('data-paired')
 async function loadAssets() {
   progress(19)
   const image = async (tag) => createImageBitmap(new Blob([await assetBytes(tag)], { type: 'image/jpeg' }))
   const gpu = openGPU().catch(() => null)
-  const cityData = cityStream()
+  const artData = decode('plates', plateCount * 512 * 512 * 3)
+  const prefix = pairedView ? assetsURL.interior : null
+  const bodyData = prefix ? decode('body', prefix.bodyBytes) : null
+  const cityData = prefix ? cityStream(assetsURL.city, fetch, 1) : cityStream()
   const mesh = Promise.all([decode('meta'), cityData, gpu]).then(([data, file, device]) => {
     meta = JSON.parse(new TextDecoder().decode(data))
-    return decodeCity(file, meta.count, assetsURL.cityStreamSize, device)
+    visibleTiles = createVisibility(meta.tiles)
+    if (!prefix) return decodeCity(file, meta.count, assetsURL.cityStreamSize, device)
+    if (meta.tiles.some(tile => tile[6] < 0 && tile[0] + tile[1] > prefix.indices))
+      throw Error('Incomplete interior range')
+    // The full walk stores the first-person body after the outdoor city.
+    // In the paired view it follows the rooms, still on whole block boundaries.
+    for (const [name, span] of Object.entries(meta.objects)) {
+      if (!name.startsWith('feet')) continue
+      span[0] += prefix.indices - prefix.bodyStart
+    }
+    const count = prefix.indices + prefix.bodyIndices
+    const size = prefix.bytes + prefix.bodyBytes
+    return decodeCity(file, count, size, device, { bytes: prefix.bytes, tail: bodyData })
   })
-  const [device, day, dusk, leaves, roads, art, meshData] = await Promise.all([
+  const [device, surfaces, shaders, probes, day, dusk, leaves, roads, art, meshData] = await Promise.all([
     gpu,
+    gpu.then((device) => prepareMaterials(device, artData)),
+    gpu.then(device => compileShaders(device, handset ? wgsl.replace('if(f.counts.y<0.){return roomShade(in,d,n,dist,frag);}', '') : wgsl, exposureWGSL)),
+    gpu.then(device => device && Promise.all([
+      decode('field', 120 * 36 * 448 * 4),
+      decode('reflectionData', 384 * 192 * 14 * 4),
+    ]).catch(error => ({ error }))),
     image('day'),
     image('dusk'),
     decode('leaves', 8388608),
     decode('roads', 2048 * 2304 * 2),
-    decode('plates', plateCount * 512 * 512 * 3),
+    artData,
     mesh,
+    bodyData,
   ])
-  return { device, day, dusk, leaves, roads, art, meta, ...meshData }
+  return { device, surfaces, shaders, probes, day, dusk, leaves, roads, art, meta, ...meshData }
 }
 async function boot(assets) {
   progress(75)
   configure()
   // Capture positions before the GPU unmaps this mesh, only for the paired viewer.
-  const paired =
-    query.get('paired') === '1' && window.frameElement?.hasAttribute('data-paired')
-      ? (await import('../../wire/draw.js')).prepare(assets, true)
-      : null
-  try {
-    if (!assets.device) throw Error('Use alternate driver')
-    renderer = await makeGPU(city, assets)
-  } catch (e) {
-    console.warn('Selecting WebGL 2', e.message)
-    renderer = await makeGL(city, assets)
-    assets.device?.destroy()
-  }
-  assets.art = null
-  assets.day.close()
-  assets.dusk.close()
-  assets.city = assets.indices = assets.roads = assets.leaves = assets.mapping = null
+  const paired = pairedView ? (await import('../../wire/draw.js')).prepare(assets, true) : null
+  renderer = await startRenderer(city, assets)
   if (paired) {
     paired(renderer)
     return

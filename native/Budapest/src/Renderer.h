@@ -3,6 +3,9 @@
 #import <Foundation/Foundation.h>
 #include <simd/simd.h>
 #include <chrono>
+#include <future>
+#include <bit>
+#include <cstring>
 #include <stdexcept>
 #include <cstdio>
 #include "Scene.h"
@@ -51,6 +54,7 @@ inline void require(bool ok,NSString* why) {
     if(!ok)throw std::runtime_error([why UTF8String]?:"Cannot initialize Metal");
 }
 struct Slice {NSUInteger start,count;V center;float radius;};
+struct Cell : Slice {size_t firstPart, endPart;};
 struct Renderer {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
@@ -58,10 +62,11 @@ struct Renderer {
     id<MTLRenderPipelineState> mainPS,leafPS,shadowPS,leafShadowPS,riverPS,blurPS,finishPS;
     id<MTLDepthStencilState> depthState,shadowState,fillState;
     id<MTLTexture> roads,lampMap,leaves,materials,skies,mirrorMS,shadow,nearShadow,depth,mirrorDepth,radiance,mirror,glow,msaa;
-    id<MTLBuffer> city;
+    id<MTLBuffer> city,cityIndices;
     id<MTLBuffer> moving[3]={};
     dispatch_semaphore_t freeFrames=dispatch_semaphore_create(3);
-    std::vector<Slice> slices[2];
+    std::vector<Cell> slices[2];
+    std::vector<Slice> parts;
     float cachedSun=-999;
     Mesh actors;
     unsigned frameID=0;
@@ -98,6 +103,11 @@ struct Renderer {
         require(device!=nil,@"Metal requires access to the Mac GPU");
         samples=[device supportsTextureSampleCount:aa]?aa:1;
         queue=[device newCommandQueue];
+        // Texture decoding and city generation are independent. Join before
+        // rendering, including on early exits via the future's destructor.
+        auto textures=std::async(std::launch::async|std::launch::deferred,[this]{
+            @autoreleasepool { prepareTextures(); }
+        });
         NSError* error=nil;
         NSString* code=[NSString stringWithContentsOfFile:shader encoding:NSUTF8StringEncoding error:&error];
         require(code!=nil,error.localizedDescription);
@@ -155,22 +165,69 @@ struct Renderer {
             j+=3;
         }
         std::vector<Vertex>().swap(m.v);
+        require(total<=UINT32_MAX,@"City index overflow");
+        cityIndices=[device newBufferWithLength:total*sizeof(uint32_t) options:MTLResourceStorageModeShared];
+        require(cityIndices!=nil,@"Cannot allocate city indices");
+        auto* index=static_cast<uint32_t*>(cityIndices.contents);
+        // Reuse exact vertices as we compute bounds. Hashing only the position
+        // finds candidates cheaply. Compare all 32 bytes to keep seams, colours
+        // and normals intact. Collisions just cost an extra vertex.
+        std::array<uint32_t,4096> recent{};
+        uint32_t unique=0;
+        auto intern=[&](const Vertex& v){
+            auto bits=[](float x){return std::bit_cast<uint32_t>(x);};
+            uint32_t hash=bits(v.p.x)*73856093u ^ bits(v.p.y)*19349663u ^ bits(v.p.z)*83492791u;
+            auto& slot=recent[hash>>20];
+            if(slot&&std::memcmp(&v,&sorted[slot-1],sizeof(v))==0)return slot-1;
+            // The compacted range never overtakes the unread source.
+            sorted[unique]=v;
+            slot=unique+1;
+            return unique++;
+        };
+        // Keep the original cells and triangle order. Test smaller contiguous
+        // spans only in dense cells that intersect the current pass.
+        constexpr NSUInteger span=3*384;
         NSUInteger first=0;
         for(unsigned k=0;k<2*cells;++k){
-            if(first==cursor[k])continue;
+            const auto end=cursor[k];
+            if(first==end)continue;
+            const size_t firstPart=parts.size();
             V a=sorted[first].p,b=a;
-            for(NSUInteger j=first;j<cursor[k];++j){
-                V p=sorted[j].p;
-                if(!std::isfinite(dot(p,p)+dot(sorted[j].n,sorted[j].n)))throw std::runtime_error("Invalid geometry");
-                a={std::min(p.x,a.x),std::min(p.y,a.y),std::min(p.z,a.z)};
-                b={std::max(p.x,b.x),std::max(p.y,b.y),std::max(p.z,b.z)};
+            auto include=[](V& low,V& high,V p){
+                low={std::min(p.x,low.x),std::min(p.y,low.y),std::min(p.z,low.z)};
+                high={std::max(p.x,high.x),std::max(p.y,high.y),std::max(p.z,high.z)};
+            };
+            for(NSUInteger i=first;i<end;i+=span){
+                const auto stop=std::min(i+span,end);
+                V lo=sorted[i].p,hi=lo;
+                float pad=.30f; // maximum wind displacement including rain
+                for(NSUInteger j=i;j<stop;++j){
+                    const auto& v=sorted[j];
+                    if(!std::isfinite(dot(v.p,v.p)+dot(v.n,v.n)))throw std::runtime_error("Invalid geometry");
+                    if(v.glow==26.5f||v.glow==27.f)pad=4.f; // rotating clock hands
+                    include(lo,hi,v.p);
+                    index[j]=intern(v);
+                }
+                include(a,b,lo);
+                include(a,b,hi);
+                if(end-first>span)parts.push_back({i,stop-i,(lo+hi)*.5f,length(hi-lo)*.5f+pad});
             }
-            slices[k/cells].push_back({first,cursor[k]-first,(a+b)*.5f,length(b-a)*.5f+.30f});
-            first=cursor[k];
+            slices[k/cells].push_back({{first,end-first,(a+b)*.5f,length(b-a)*.5f+.30f},firstPart,parts.size()});
+            first=end;
         }
+        // Release the unused tail of the staging buffer before the first frame.
+        // Leave the indexed data in place if a second allocation is unavailable.
+        if(unique<total){
+            auto compact=[device newBufferWithBytes:sorted length:unique*sizeof(Vertex) options:MTLResourceStorageModeShared];
+            if(compact)city=compact;
+        }
+        fprintf(stderr,"%u vertices for %zu indexed corners\n",unique,total);
         fprintf(stderr,"%s, %zu static triangles, %zu solid and %zu foliage cells\n",device.name.UTF8String,total/3,slices[0].size(),slices[1].size());
         shadow=tex(4096,4096,depthPixel);
         nearShadow=tex(2048,2048,depthPixel);
+        textures.get();
+    }
+    void prepareTextures(){
         auto ld=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:canopyTile height:canopyTile mipmapped:YES];
         ld.textureType=MTLTextureType2DArray;ld.arrayLength=8;ld.usage=MTLTextureUsageShaderRead;ld.storageMode=MTLStorageModeShared;
         leaves=[device newTextureWithDescriptor:ld];
@@ -201,19 +258,34 @@ struct Renderer {
         [cmd commit];[cmd waitUntilCompleted];
         require(cmd.status==MTLCommandBufferStatusCompleted,cmd.error.localizedDescription);
     }
+    void drawStatic(id<MTLRenderCommandEncoder> e,NSUInteger start,NSUInteger count){
+        [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:count indexType:MTLIndexTypeUInt32
+            indexBuffer:cityIndices indexBufferOffset:start*sizeof(uint32_t)];
+    }
     template<class Predicate>void drawCells(id<MTLRenderCommandEncoder> e,int group,Predicate keep){
         NSUInteger start=0,n=0;
         auto flush=[&](){
-            if(n)[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:start vertexCount:n];
+            if(n)drawStatic(e,start,n);
             n=0;
         };
-        for(auto& s:slices[group]){
-            if(!keep(s))continue;
+        auto append=[&](const Slice& s){
             if(n&&start+n!=s.start)flush();
             if(!n)start=s.start;
             n+=s.count;
+        };
+        for(const auto& cell:slices[group]){
+            if(!keep(cell))continue;
+            if(cell.firstPart==cell.endPart)append(cell);
+            else for(size_t i=cell.firstPart;i<cell.endPart;++i)
+                if(keep(parts[i]))append(parts[i]);
         }
         flush();
+    }
+    void drawAll(id<MTLRenderCommandEncoder> e,int group){
+        if(slices[group].empty())return;
+        const auto start=slices[group].front().start;
+        const auto& last=slices[group].back();
+        drawStatic(e,start,last.start+last.count-start);
     }
     void shadows(id<MTLCommandBuffer> cmd,Frame f,id<MTLBuffer> live,bool close){
         auto pass=[MTLRenderPassDescriptor renderPassDescriptor];
@@ -232,7 +304,8 @@ struct Renderer {
                    fabsf(proj(f.shadowU)*2940-f.focus.y)<f.focus.z+s.radius;
         };
         [e setRenderPipelineState:shadowPS];
-        drawCells(e,0,inside);
+        if(close)drawCells(e,0,inside);
+        else drawAll(e,0);
         if(close){
             [e setVertexBuffer:live offset:0 atIndex:0];
             [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:actors.v.size()];
@@ -240,7 +313,8 @@ struct Renderer {
         }
         [e setRenderPipelineState:leafShadowPS];
         [e setFragmentTexture:leaves atIndex:3];
-        drawCells(e,1,inside);
+        if(close)drawCells(e,1,inside);
+        else drawAll(e,1);
         [e endEncoding];
     }
     void resize(int width,int height){

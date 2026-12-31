@@ -1,73 +1,3 @@
-// WebGPU device, textures, pipelines and frame submission.
-// One colour and one normal image per surface, just like the native renderer.
-async function createMaterials(device) {
-  // WebGL uses procedural materials and never needs these 24 images.
-  const N = 512,
-    levels = 8,
-    count = 24,
-    usage = GPUTextureUsage
-  const T = device.createTexture({
-    size: [N, N, count],
-    format: 'rgba8unorm',
-    usage: usage.COPY_DST | usage.TEXTURE_BINDING,
-    mipLevelCount: levels,
-  })
-  const c = document.createElement('canvas')
-  c.width = c.height = N
-  const ctx = c.getContext('2d', { willReadFrequently: true })
-  const images = await Promise.all(
-    Array.from({ length: count }, async (_, i) =>
-      createImageBitmap(new Blob([await assetBytes('map' + i)], { type: 'image/jpeg' }), {
-        colorSpaceConversion: 'none',
-      })
-    )
-  )
-  for (let layer = 0; layer < count; layer++) {
-    const img = images[layer]
-    ctx.drawImage(img, 0, 0, N, N)
-    img.close()
-    const raw = ctx.getImageData(0, 0, N, N).data
-    if (layer % 2 === 0) {
-      let sums = [0, 0, 0]
-      for (let j = 0; j < raw.length; j += 4) {
-        sums[0] += raw[j]
-        sums[1] += raw[j + 1]
-        sums[2] += raw[j + 2]
-      }
-      const gain = sums.map((x) => (127.5 * N * N) / Math.max(x, 1))
-      for (let j = 0; j < raw.length; j += 4) {
-        raw[j] *= gain[0]
-        raw[j + 1] *= gain[1]
-        raw[j + 2] *= gain[2]
-      }
-    }
-    let size = N,
-      src = new Uint8Array(raw.buffer)
-    for (let m = 0; m < levels; m++) {
-      device.queue.writeTexture(
-        { texture: T, mipLevel: m, origin: [0, 0, layer] },
-        src,
-        { bytesPerRow: 4 * size },
-        [size, size, 1]
-      )
-      const next = new Uint8Array(size * size)
-      for (let y = 0, o = 0; y < size; y += 2)
-        for (let x = 0; x < size * 4; x += 8) {
-          const index = y * size * 4 + x
-          for (let j = 0; j < 4; ++j) {
-            const a = index + j,
-              b = a + size * 4
-            next[o++] = (src[a] + src[b] + src[a + 4] + src[b + 4] + 2) >> 2
-          }
-        }
-      size >>= 1
-      src = next
-    }
-  }
-  return T.createView({ dimension: '2d-array' })
-}
-
-// Duna | native WebGPU. One city mesh drives the direct, mirrored and sun views.
 async function openGPU() {
   if (
     !query.has('gpu') &&
@@ -81,25 +11,129 @@ async function openGPU() {
   return adapter?.requestDevice()
 }
 
-function streetLampMap(assets) {
-  // Lamp light map: 4096 x 4096, 2 m a pixel. Red = brightness on the ground, green = lamp height / 256.
-  const lampN = 4096,
-    lampBytes = new Uint8Array(lampN * lampN * 2),
-    lamps = assets.meta.lamps || []
-  for (let i = 0; i < lamps.length; i += 3) {
-    const cx = (lamps[i] + 3072) / 2,
-      cz = (lamps[i + 2] + 3584) / 2,
-      top = Math.max(1, Math.min(255, lamps[i + 1]))
-    for (let z = Math.floor(cz) - 9; z <= cz + 9; z++)
-      for (let x = Math.floor(cx) - 9; x <= cx + 9; x++) {
-        if (x < 0 || z < 0 || x >= lampN || z >= lampN) continue
-        const d = 2 * Math.hypot(x + 0.5 - cx, z + 0.5 - cz),
-          k = 2 * (z * lampN + x)
-        lampBytes[k] = Math.min(255, lampBytes[k] + 230 * Math.exp((-d * d) / 52) * Math.max(0, 1 - d / 18))
-        lampBytes[k + 1] = Math.max(lampBytes[k + 1], top)
-      }
+// Pipeline layouts depend on the shaders and output format alone. Send
+// them to the GPU while geometry is streaming, before texture uploads.
+async function prepareCityShaders(D) {
+  const shaders = await compileShaders(D, wgsl, nightLens)
+  if (!shaders || shaders.error) return shaders
+  D.pushErrorScope('validation')
+  try {
+    let pipelines
+    try {
+      pipelines = cityPipelines(D, shaders)
+    } finally {
+      const validation = await D.popErrorScope()
+      if (validation) throw Error(validation.message)
+    }
+    return pipelines
+  } catch (error) {
+    return { error }
   }
-  return { lampBytes, lampN }
+}
+
+function cityPipelines(D, shaders) {
+  const fmt = navigator.gpu.getPreferredCanvasFormat()
+  const S = GPUShaderStage,
+    both = S.VERTEX | S.FRAGMENT
+  const binds1 = D.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: both, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: S.FRAGMENT, sampler: {} },
+      { binding: 6, visibility: S.FRAGMENT, texture: { viewDimension: '2d-array' } },
+      { binding: 7, visibility: S.FRAGMENT, sampler: {} },
+      ...[2, 3, 4, 5, 8, 9].map((binding) => ({ binding, visibility: S.FRAGMENT, texture: {} })),
+    ],
+  })
+  const binds2 = D.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility: S.FRAGMENT, texture: { sampleType: 'depth' } },
+      { binding: 1, visibility: S.FRAGMENT, sampler: { type: 'comparison' } },
+    ],
+  })
+  const binds3 = D.createBindGroupLayout({ entries: [{ binding: 0, visibility: S.FRAGMENT, texture: {} }] })
+  const [module, lensModule] = shaders.modules
+  const data = [
+    {
+      arrayStride: 20,
+      attributes: [
+        { shaderLocation: 0, offset: 0, format: 'float32x3' },
+        { shaderLocation: 1, offset: 12, format: 'sint8x4' },
+        { shaderLocation: 2, offset: 16, format: 'unorm8x4' },
+      ],
+    },
+  ]
+  // Four corners of a leaf card sit side by side in the vertex buffer. Read
+  // them as one instance, and let groveVS cut the card into smaller ones.
+  const cards = [
+    {
+      arrayStride: 80,
+      stepMode: 'instance',
+      attributes: [0, 1, 2, 3].flatMap((k) =>
+        data[0].attributes.map((a) => ({
+          ...a,
+          shaderLocation: a.shaderLocation + 3 * k,
+          offset: a.offset + 20 * k,
+        }))
+      ),
+    },
+  ]
+  const pipe = (vs, fs, kind, samples = 1, format = kind === 1 ? 'rgba8unorm' : fmt) =>
+    D.createRenderPipeline({
+      layout: D.createPipelineLayout({
+        bindGroupLayouts: kind === 0 ? [binds1] : kind === 3 ? [binds1, binds2, binds3] : [binds1, binds2],
+      }),
+      vertex: { module, entryPoint: vs, buffers: kind === 3 ? [] : vs.startsWith('grove') ? cards : data },
+      fragment: { module, entryPoint: fs, targets: kind === 0 ? [] : [{ format }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: {
+        format: kind === 0 ? 'depth32float' : 'depth24plus',
+        depthWriteEnabled: kind !== 3,
+        depthCompare: kind === 0 ? 'less' : 'greater-equal',
+        depthBias: kind === 0 ? 1 : 0,
+        depthBiasSlopeScale: kind === 0 ? 1.65 : 0,
+      },
+      multisample: { count: samples },
+    })
+  const shadowP = pipe('sunVS', 'shadowFS', 0),
+    groveShadow = pipe('groveSunVS', 'shadowFS', 0),
+    mirrorP = pipe('reflectionVS', 'surfaceFS', 1)
+  const variants = [1, 4].map((n) => [
+    pipe('worldVS', 'surfaceFS', 2, n),
+    pipe('fullVS', 'riverFS', 3, n),
+    pipe('groveVS', 'surfaceFS', 2, n),
+  ])
+  // Only low nighttime views of the riverbank allocate the HDR attachment.
+  const clampLens = D.createSampler({ magFilter: 'linear', minFilter: 'linear' })
+  function finishPass(fragment, format) {
+    return D.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module: lensModule, entryPoint: 'plane' },
+      fragment: { module: lensModule, entryPoint: fragment, targets: [{ format }] },
+    })
+  }
+  const highlight = finishPass('lamps', 'rgba16float'),
+    print = finishPass('expose', fmt)
+  const warmP = [1, 4].map((n) => [
+    pipe('worldVS', 'surfaceFS', 2, n, 'rgba16float'),
+    pipe('fullVS', 'riverFS', 3, n, 'rgba16float'),
+    pipe('groveVS', 'surfaceFS', 2, n, 'rgba16float'),
+  ])
+  const lightMirror = pipe('reflectionVS', 'surfaceFS', 1, 1, 'rgba16float')
+  return {
+    binds1,
+    binds2,
+    binds3,
+    module,
+    shadowP,
+    groveShadow,
+    mirrorP,
+    variants,
+    clampLens,
+    highlight,
+    print,
+    warmP,
+    lightMirror,
+  }
 }
 
 async function makeGPU(canvas, assets) {
@@ -107,9 +141,22 @@ async function makeGPU(canvas, assets) {
     fmt = navigator.gpu.getPreferredCanvasFormat()
   D.pushErrorScope('validation')
   const VB = GPUBufferUsage,
-    T = GPUTextureUsage,
-    S = GPUShaderStage,
-    both = S.VERTEX | S.FRAGMENT
+    T = GPUTextureUsage
+  const {
+    binds1,
+    binds2,
+    binds3,
+    module,
+    shadowP,
+    groveShadow,
+    mirrorP,
+    variants,
+    clampLens,
+    highlight,
+    print,
+    warmP,
+    lightMirror,
+  } = assets.shaders
   const { block, bases } = assets.geometry
   const verts =
     assets.mapping?.verts ?? D.createBuffer({ size: assets.city.byteLength, usage: VB.VERTEX | VB.COPY_DST })
@@ -157,7 +204,7 @@ async function makeGPU(canvas, assets) {
     D.queue.copyExternalImageToTexture({ source: src }, { texture: t }, [src.width, src.height])
     return t.createView()
   }
-  const surfaces = await createMaterials(D)
+  const { surfaces } = assets
   const stoneSampler = D.createSampler({
     minFilter: 'linear',
     magFilter: 'linear',
@@ -178,28 +225,12 @@ async function makeGPU(canvas, assets) {
   const shadowSize = handset ? 1536 : 4096
   const sunMap = tex(shadowSize, shadowSize, 'depth32float').createView()
   const sunSampler = D.createSampler({ compare: 'less-equal', minFilter: 'linear', magFilter: 'linear' })
-  const { lampN, lampBytes } = streetLampMap(assets)
+  const { lampN, lampBytes } = await assets.lighting
   const lampTex = D.createTexture({
     size: [lampN, lampN],
     format: 'rg8unorm',
     usage: T.COPY_DST | T.TEXTURE_BINDING,
   })
-  // A weak pool of light on the pavement before the open shops.
-  const shops = assets.meta.shops || []
-  for (let i = 0; i < shops.length; i += 2) {
-    const cx = (shops[i] + 3072) / 2,
-      cz = (shops[i + 1] + 3584) / 2
-    for (let z = Math.floor(cz) - 3; z <= cz + 3; z++)
-      for (let x = Math.floor(cx) - 3; x <= cx + 3; x++) {
-        if (x < 0 || z < 0 || x >= lampN || z >= lampN) continue
-        const d = 2 * Math.hypot(x + 0.5 - cx, z + 0.5 - cz),
-          k = 2 * (z * lampN + x),
-          add = 34 * Math.exp((-d * d) / 10)
-        if (add < 1) continue
-        lampBytes[k] = Math.min(255, lampBytes[k] + add)
-        lampBytes[k + 1] = Math.max(lampBytes[k + 1], 12)
-      }
-  }
   D.queue.writeTexture({ texture: lampTex }, lampBytes, { bytesPerRow: lampN * 2 }, [lampN, lampN])
   // Shop signs, letters and street names: one byte a texel, four mip levels.
   const signTex = D.createTexture({
@@ -222,22 +253,6 @@ async function makeGPU(canvas, assets) {
   }
   const signs = signTex.createView()
   const lampMap = lampTex.createView()
-  const binds1 = D.createBindGroupLayout({
-    entries: [
-      { binding: 0, visibility: both, buffer: { type: 'uniform' } },
-      { binding: 1, visibility: S.FRAGMENT, sampler: {} },
-      { binding: 6, visibility: S.FRAGMENT, texture: { viewDimension: '2d-array' } },
-      { binding: 7, visibility: S.FRAGMENT, sampler: {} },
-      ...[2, 3, 4, 5, 8, 9].map((binding) => ({ binding, visibility: S.FRAGMENT, texture: {} })),
-    ],
-  })
-  const binds2 = D.createBindGroupLayout({
-    entries: [
-      { binding: 0, visibility: S.FRAGMENT, texture: { sampleType: 'depth' } },
-      { binding: 1, visibility: S.FRAGMENT, sampler: { type: 'comparison' } },
-    ],
-  })
-  const binds3 = D.createBindGroupLayout({ entries: [{ binding: 0, visibility: S.FRAGMENT, texture: {} }] })
   const bg = (layout, args) =>
     D.createBindGroup({ layout, entries: args.map((resource, binding) => ({ binding, resource })) })
   const env = bg(binds1, [
@@ -253,34 +268,6 @@ async function makeGPU(canvas, assets) {
       signs,
     ]),
     sun = bg(binds2, [sunMap, sunSampler])
-  const module = D.createShaderModule({ code: wgsl })
-  const errors = (await module.getCompilationInfo()).messages.filter((m) => m.type === 'error')
-  if (errors.length) throw Error(errors.map((m) => m.lineNum + ' / ' + m.message).join('\n'))
-  const data = [
-    {
-      arrayStride: 20,
-      attributes: [
-        { shaderLocation: 0, offset: 0, format: 'float32x3' },
-        { shaderLocation: 1, offset: 12, format: 'sint8x4' },
-        { shaderLocation: 2, offset: 16, format: 'unorm8x4' },
-      ],
-    },
-  ]
-  // Four corners of a leaf card sit side by side in the vertex buffer. Read
-  // them as one instance, and let groveVS cut the card into smaller ones.
-  const cards = [
-    {
-      arrayStride: 80,
-      stepMode: 'instance',
-      attributes: [0, 1, 2, 3].flatMap((k) =>
-        data[0].attributes.map((a) => ({
-          ...a,
-          shaderLocation: a.shaderLocation + 3 * k,
-          offset: a.offset + 20 * k,
-        }))
-      ),
-    },
-  ]
   const groves = []
   for (const [first, count, x, y, z, r, , leaves] of assets.meta.tiles) {
     if (!leaves) continue
@@ -296,51 +283,6 @@ async function makeGPU(canvas, assets) {
     }
     groves.push({ first, count, x, y, z, r, parts })
   }
-  const pipe = (vs, fs, kind, samples = 1, format = kind === 1 ? 'rgba8unorm' : fmt) =>
-    D.createRenderPipeline({
-      layout: D.createPipelineLayout({
-        bindGroupLayouts: kind === 0 ? [binds1] : kind === 3 ? [binds1, binds2, binds3] : [binds1, binds2],
-      }),
-      vertex: { module, entryPoint: vs, buffers: kind === 3 ? [] : vs.startsWith('grove') ? cards : data },
-      fragment: { module, entryPoint: fs, targets: kind === 0 ? [] : [{ format }] },
-      primitive: { topology: 'triangle-list', cullMode: 'none' },
-      depthStencil: {
-        format: kind === 0 ? 'depth32float' : 'depth24plus',
-        depthWriteEnabled: kind !== 3,
-        depthCompare: kind === 0 ? 'less' : 'greater-equal',
-        depthBias: kind === 0 ? 1 : 0,
-        depthBiasSlopeScale: kind === 0 ? 1.65 : 0,
-      },
-      multisample: { count: samples },
-    })
-  const shadowP = pipe('sunVS', 'shadowFS', 0),
-    groveShadow = pipe('groveSunVS', 'shadowFS', 0),
-    mirrorP = pipe('reflectionVS', 'surfaceFS', 1)
-  const variants = [1, 4].map((n) => [
-    pipe('worldVS', 'surfaceFS', 2, n),
-    pipe('fullVS', 'riverFS', 3, n),
-    pipe('groveVS', 'surfaceFS', 2, n),
-  ])
-  // Only low nighttime views of the riverbank allocate the HDR attachment.
-  const lensModule = D.createShaderModule({ code: nightLens })
-  const lensErrors = (await lensModule.getCompilationInfo()).messages.filter((m) => m.type === 'error')
-  if (lensErrors.length) throw Error(lensErrors.map((m) => m.lineNum + ' / ' + m.message).join('\n'))
-  const clampLens = D.createSampler({ magFilter: 'linear', minFilter: 'linear' })
-  function finishPass(fragment, format) {
-    return D.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: lensModule, entryPoint: 'plane' },
-      fragment: { module: lensModule, entryPoint: fragment, targets: [{ format }] },
-    })
-  }
-  const highlight = finishPass('lamps', 'rgba16float'),
-    print = finishPass('expose', fmt)
-  const warmP = [1, 4].map((n) => [
-    pipe('worldVS', 'surfaceFS', 2, n, 'rgba16float'),
-    pipe('fullVS', 'riverFS', 3, n, 'rgba16float'),
-    pipe('groveVS', 'surfaceFS', 2, n, 'rgba16float'),
-  ])
-  const lightMirror = pipe('reflectionVS', 'surfaceFS', 1, 1, 'rgba16float')
   let plate, veil, lightGroup, filmGroup, pest, deckGuests
   function resetFilm(w, h, hdr) {
     plate?.destroy()
@@ -552,17 +494,21 @@ async function makeGPU(canvas, assets) {
             first = stop
           }
         }
+        // The visibility and leaf lists follow mesh order. The mirror uses the
+        // unsplit geometry, so it can start at the end of the leaf list.
+        let leaf = kind === 1 ? lush.length : 0
         for (const [first, count] of batches) {
           let from = first
-          if (kind !== 1)
-            for (const item of lush) {
-              const c = item[0]
-              if (c.first < from || c.first >= first + count) continue
-              if (c.first > from) drawRange([from, c.first - from], 0)
-              split.push(item)
-              from = c.first + c.count
-            }
-          if (from < first + count) drawRange([from, first + count - from], 0)
+          const end = first + count
+          while (leaf < lush.length && lush[leaf][0].first < end) {
+            const item = lush[leaf++]
+            const c = item[0]
+            if (c.first < from) continue
+            if (c.first > from) drawRange([from, c.first - from], 0)
+            split.push(item)
+            from = c.first + c.count
+          }
+          if (from < end) drawRange([from, end - from], 0)
         }
         for (let j = 0; j < f.actors.length; j++) {
           const a = f.actors[j],
@@ -586,7 +532,7 @@ async function makeGPU(canvas, assets) {
         r.draw(deckGuests.count, 1, 0, 1)
       }
       if (kind !== 0 && (lensPower > 0.02 || nearPest)) {
-        pest ??= makePestDetails(D)
+        pest ??= makePestDetails(D, assets.onPest)
         r.setVertexBuffer(0, pest.vertices)
         r.draw(
           (kind === 2 && (nearPest || detail > 0.12)) || (f.crossing && detail > 0.12)
@@ -620,5 +566,5 @@ async function makeGPU(canvas, assets) {
     }
     D.queue.submit([cmd.finish()])
   }
-  return { draw, name: 'WebGPU' }
+  return { draw, name: 'WebGPU', flushed: () => D.queue.onSubmittedWorkDone() }
 }

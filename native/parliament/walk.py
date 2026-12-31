@@ -27,6 +27,38 @@ def manifest(script):
     return assets, match.end(), end
 
 
+def interior_parts(compressed, meta):
+    """Reuse the room prefix and copy only the blocks needed for first-person feet."""
+    room_end = max(tile[0] + tile[1] for tile in meta["tiles"] if tile[6] < 0)
+    feet = [span for name, span in meta["objects"].items() if name.startswith("feet")]
+    rooms = (room_end + BLOCK - 1) // BLOCK
+    start = min(first for first, _ in feet) // BLOCK
+    stop = (max(first + count for first, count in feet) + BLOCK - 1) // BLOCK
+    if not rooms <= start < stop or stop * BLOCK > meta["count"]:
+        raise ValueError("Expected complete body mesh blocks after the rooms")
+    body = bytearray()
+    with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
+        for i in range(stop):
+            header = stream.read(2)
+            used = int.from_bytes(header, "little")
+            length = BLOCK * 2 + used * 20
+            payload = stream.read(length)
+            if not 0 < used <= BLOCK or len(payload) != length:
+                raise ValueError(f"Bad mesh block at {i * BLOCK}")
+            if i + 1 == rooms:
+                room_bytes = stream.tell()
+            if i >= start:
+                body.extend(header)
+                body.extend(payload)
+    return {
+        "indices": rooms * BLOCK,
+        "bytes": room_bytes,
+        "bodyStart": start * BLOCK,
+        "bodyIndices": (stop - start) * BLOCK,
+        "bodyBytes": len(body),
+    }, body
+
+
 def unpack(assets, count):
     """Reverse native/pack/compact.cpp one block at a time."""
     if sys.byteorder != "little":
@@ -58,6 +90,12 @@ def unpack(assets, count):
 
 
 def compare(script, assets, meta):
+    packed = b"".join((HOUSE / part).read_bytes() for part in assets["city"])
+    layout, body = interior_parts(packed, meta)
+    if assets["interior"] != layout or gzip.decompress((HOUSE / assets["body"]).read_bytes()) != body:
+        raise ValueError("The paired viewer does not match the full room and body mesh")
+    print("Paired interior and first-person body blocks match the full mesh")
+    del packed, body
     blocks = unpack(assets, meta["count"])
     offset, pending = 0, bytearray()
     errors = []
@@ -144,6 +182,8 @@ def preview(dest, script, assets, start, end, meta):
     chunk = 4 * 1024**2
     assets["city"] = [store("house", data[i:i+chunk]) for i in range(0, len(data), chunk)]
     assets["cityStreamSize"] = int.from_bytes(data[-4:], "little")
+    assets["interior"], body = interior_parts(data, meta)
+    assets["body"] = store("body", gzip.compress(body, mtime=0))
     assets["meta"] = store("meta", gzip.compress(json.dumps(meta).encode(), mtime=0))
     for key in ("field", "reflectionData"):
         assets[key] = store(key, (BUILD / f"{key}.gz").read_bytes())

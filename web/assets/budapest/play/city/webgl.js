@@ -591,7 +591,8 @@ void main(){
   gl.generateMipmap(tex)
   const target = gl.FRAMEBUFFER,
     rb = gl.RENDERBUFFER
-  const { lampN, lampBytes } = streetLampMap(assets)
+  // A GPU setup failure may leave a map with WebGPU-only shop lighting.
+  const { lampN, lampBytes } = await (assets.device ? prepareLighting(assets.meta, false) : assets.lighting)
   upload(6, lampBytes, lampN, lampN)
   const depthSize = handset ? 1536 : 4096,
     sunBuffer = gl.createFramebuffer()

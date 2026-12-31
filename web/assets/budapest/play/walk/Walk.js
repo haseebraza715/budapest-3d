@@ -1,4 +1,4 @@
-const assetsURL={
+const assetsURL = {
   "cityStreamSize": 148261196,
   "city": [
     "../stream/walk-f199bbb586a89695.bin",
@@ -41,23 +41,11 @@ const assetsURL={
   "map21": "../stream/map21-81f362445a130c29.jpg",
   "map22": "../stream/map22-a2ecf3e6a35a7e32.jpg",
   "map23": "../stream/map23-b7b78999d6cc56bd.jpg"
-};
+}
 
 const exposureWGSL =
   '// Linear FP16 scene, metered on the GPU. One stop of exposure doubles scene light.\nstruct Settings { dt:f32, lens:f32, lock:f32, night:f32 };\n@group(0) @binding(0) var capture:texture_2d<f32>;\n@group(0) @binding(1) var bilinear:sampler;\n@group(0) @binding(2) var<uniform> settings:Settings;\n@group(0) @binding(3) var<storage,read_write> meter:vec4f;\n@group(0) @binding(4) var<storage,read> exposure:vec4f;\nvar<workgroup> samples:array<vec2f,128>;\n@compute @workgroup_size(128)\nfn adapt(@builtin(local_invocation_index) i:u32){\n    let cell=vec2f(f32(i%16u),f32(i/16u));\n    var value=0.; var weight=0.;\n    for(var j=0u;j<4u;j++){\n        let uv=(cell+vec2f(f32(j%2u)*.5+.25,f32(j/2u)*.5+.25))/vec2f(16.,8.);\n        let v=uv-.5;\n        let w=1./(.125+dot(v,v));\n        let luminance=dot(textureSampleLevel(capture,bilinear,uv,0.).rgb,vec3f(.2126,.7152,.0722));\n        value+=w*log2(clamp(luminance,.005,5.));\n        weight+=w;\n    }\n    samples[i]=vec2f(value,weight);\n    workgroupBarrier();\n    for(var size=64u;size>0u;size/=2u){\n        if(i<size){samples[i]+=samples[i+size];}\n        workgroupBarrier();\n    }\n    if(i==0u){\n        let mean=samples[0].x/samples[0].y;\n        let wanted=mix(clamp((log2(.245)-mean)*.62,-1.68,1.08),.54,settings.night);\n        let previous=meter.x;\n        let rate=select(1.36,3.37,wanted<previous);\n        let t=select(1.-exp(-settings.dt*rate),1.,meter.w<.5);\n        meter=vec4f(select(mix(previous,wanted,t),0.,settings.lock>.5),mean,wanted,1.);\n    }\n}\n@vertex fn quad(@builtin(vertex_index) id:u32)->@builtin(position) vec4f{\n    let p=vec2f(f32((id<<1u)&2u),f32(id&2u));return vec4f(2.*p-1.,0.,1.);\n}\nfn rgbAt(uv:vec2f)->vec3f{return textureSampleLevel(capture,bilinear,uv,0.).rgb;}\n@fragment fn develop(@builtin(position) point:vec4f)->@location(0) vec4f{\n    let size=vec2f(textureDimensions(capture));\n    let xy=point.xy/size-.5;let r2=dot(xy,xy);\n    // Mild barrel distortion with enough overscan to retain image at corners.\n    let uv=.5+xy*(1.+settings.lens*(.21*r2-.106));\n    var c=rgbAt(uv);\n    if(settings.lens>0.){\n        let d=xy*r2*.0024;\n        c.r=rgbAt(uv+d).r;c.b=rgbAt(uv-d).b;\n        c*=vec3f(.944,1.015,1.098);\n    }\n    c*=exp2(exposure.x)*(1.032-(.24+.34*settings.lens)*r2);\n    // Small, luminance-dependent veil around very bright sky and water.\n    var gleam=vec3f(0.);\n    for(var i=0;i<6;i++){\n        let angle=2.39996*f32(i);\n        let a=rgbAt(uv+vec2f(cos(angle),sin(angle))*(2.5+f32(i)*2.15)/size);\n        gleam+=max(a-vec3f(.92),vec3f(0.));\n    }\n    c+=min(gleam*.0095,vec3f(.16));\n    let grey=dot(c,vec3f(.213,.715,.072));\n    c=mix(vec3f(grey),c,1.03+.045*settings.lens);\n    var x=pow(max(c,vec3f(0.)),vec3f(.465));\n    x=(x-.36)*(1.112+.035*settings.lens)+.363;\n    let toe=max(x-.72,vec3f(0.));\n    x=min(x,vec3f(.72))+.28*(1.-exp(-toe/.28));\n    let grain=fract(52.982*fract(dot(point.xy,vec2f(.06711056,.00583715))))-.5;\n    return vec4f(x+grain*(.010+.009*settings.lens),1.);\n}\n'
 
-const clamp = (a, b, c) => Math.max(b, Math.min(c, a)),
-  sqr = (x) => x * x,
-  mix = (x, y, t) => x + (y - x) * t
-const pi = Math.PI,
-  rad = pi / 180,
-  sin = Math.sin,
-  cos = Math.cos,
-  unit = (a) => {
-    let k = 1 / (Math.hypot(...a) || 1)
-    return a.map((x) => x * k)
-  },
-  cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const modes = {
   clear: [0, 0.045, 0.01],
   mist: [0, 0.91, 0.28],
@@ -258,46 +246,12 @@ function frame(dt) {
     fog = wind[1],
     cloud = wind[2]
   const flash = reduced ? 0 : Math.max(0, 1 - (time % 16.86) * 2.7) * Math.max(0, rain - 0.81) * 1.25
-  const tiles = [],
-    shadowTiles = [],
-    mirrorTiles = []
-  const rx = Math.hypot(1, fx),
-    ry = Math.hypot(1, fy),
-    sx = eye[0],
-    sy = eye[1],
-    sz = eye[2]
-  function inside(x, y, z, r) {
-    let D = forward[0] * x + forward[1] * y + forward[2] * z
-    return (
-      D >= -r &&
-      Math.abs(right[0] * x + right[1] * y + right[2] * z) <= D * fx + r * rx &&
-      Math.abs(up[0] * x + up[1] * y + up[2] * z) <= D * fy + r * ry
-    )
-  }
   const focus = eye.map((x, i) => x + forward[i] * Math.min(range, 650)),
     fr = clamp(range * 0.76, 68, 680)
-  const push = (list, a, b) => {
-    const prev = list[list.length - 1]
-    if (prev && prev[0] + prev[1] === a) prev[1] += b
-    else list.push([a, b])
-  }
-  for (let k = 0; k < meta.tiles.length; k++) {
-    const [a, b, x, y, z, r, mx] = meta.tiles[k],
-      dx = x - sx,
-      dy = y - sy,
-      dz = z - sz
-    const near = dx * dx + dy * dy + dz * dz
-    if (mx > 0 && near > sqr(mx * (mode === 'eco' ? 0.8 : 1) + r)) continue
-    if (inside(dx, dy, dz, r)) {
-      push(tiles, a, b)
-    }
-    if (inside(dx, -y - sy, dz, r + 18) && near < sqr(2400 + r)) push(mirrorTiles, a, b)
-    if (sqr(x - focus[0]) + sqr(z - focus[2]) < sqr(fr * 1.45 + r + 90)) push(shadowTiles, a, b)
-  }
-  for (const a of actors) {
-    const [x, y, z] = a.pos
-    a.visible = inside(x - sx, y - sy, z - sz, 58) || inside(x - sx, -y - sy, z - sz, 58)
-  }
+  const { tiles, mirrorTiles, shadowTiles, inside } = visibleTiles(
+    { eye, forward, right, up, fx, fy, focus, radius: fr },
+    actors
+  )
   railFleet(actors, eye, inside, time, 0, fy)
   appendWalkers(actors, eye, inside, time)
   appendLive(actors, eye, inside, time)
@@ -633,155 +587,6 @@ async function getFile(name) {
   if (!response.ok) throw Error('Missing asset ' + name + ' (' + response.status + ')')
   return response
 }
-// Keep at most three cacheable transfers in flight. The decompressor
-// reads one byte stream in order, independent of HTTP response ordering.
-function cityStream() {
-  const parts = assetsURL.city,
-    waiting = []
-  let next = 0
-  // Large transfers can evict each other from a browser's HTTP cache.
-  // Persist just the content-addressed city chunks when storage is available.
-  const storage = (async () => {
-    try {
-      const cache = await caches.open('duna-mesh-v1:' + new URL('.', location.href).pathname)
-      const keep = new Set(parts.map((p) => new URL(p, location.href).href))
-      for (const request of await cache.keys()) if (!keep.has(request.url)) await cache.delete(request)
-      return cache
-    } catch {
-      return null
-    }
-  })()
-  async function readPart(path) {
-    const cache = await storage
-    if (cache) {
-      const stored = await cache.match(path).catch(() => null)
-      if (stored) return new Uint8Array(await stored.arrayBuffer())
-    }
-    const response = await fetch(path)
-    if (!response.ok) throw Error('Missing asset ' + path)
-    const data = await response.arrayBuffer()
-    if (cache) await cache.put(path, new Response(data)).catch(() => {})
-    return new Uint8Array(data)
-  }
-  function schedule() {
-    if (next === parts.length) return
-    waiting.push(readPart(parts[next++]).catch((error) => ({ error })))
-  }
-  for (let i = 0; i < 3; i++) schedule()
-  return new ReadableStream({
-    async pull(controller) {
-      const part = await waiting.shift()
-      if (part.error) {
-        controller.error(part.error)
-        return
-      }
-      controller.enqueue(part)
-      schedule()
-      if (!waiting.length) controller.close()
-    },
-  })
-}
-async function assetBytes(name) {
-  return new Uint8Array(await (await getFile(name)).arrayBuffer())
-}
-async function decode(name, n) {
-  const stream = (await getFile(name)).body
-  const source = stream.pipeThrough(new DecompressionStream('gzip'))
-  if (!n) return new Uint8Array(await new Response(source).arrayBuffer())
-  const data = new Uint8Array(n),
-    r = source.getReader()
-  let offset = 0
-  while (true) {
-    const { done, value } = await r.read()
-    if (done) break
-    data.set(value, offset)
-    offset += value.byteLength
-  }
-  if (offset !== n) throw Error('Incomplete ' + name + ' data')
-  return data
-}
-// compact.cpp writes up to 32766 indices per block, with a uint16 vertex
-// count, two index byte planes and twenty vertex byte planes. Stream into
-// final upload arrays, keeping only one block of decompressed scratch space.
-async function decodeCity(stream, count, size, device = null) {
-  const block = 32766
-  const length = size - 2 * count - 2 * Math.ceil(count / block) // gzip ISIZE
-  if (!(length > 0 && length <= 20 * count && length % 20 === 0)) throw Error('Invalid mesh length')
-  // A block always ends after a complete triangle. Draw with its base
-  // vertex so that even the largest city uses 16-bit element references.
-  const bases = new Uint32Array(Math.ceil(count / block))
-  let mapping = null
-  if (device) {
-    try {
-      const verts = device.createBuffer({
-        size: length,
-        usage: GPUBufferUsage.VERTEX,
-        mappedAtCreation: true,
-      })
-      const elements = device.createBuffer({
-        size: Math.ceil(count / 2) * 4,
-        usage: GPUBufferUsage.INDEX,
-        mappedAtCreation: true,
-      })
-      mapping = { device, verts, elements, v: verts.getMappedRange(), i: elements.getMappedRange() }
-    } catch (e) {
-      console.warn('Using a staged upload', e.message)
-    }
-  }
-  const city = new Uint8Array(mapping?.v ?? new ArrayBuffer(length)),
-    words = new Uint32Array(city.buffer)
-  const indices = new Uint16Array(mapping?.i ?? new ArrayBuffer(count * 2), 0, count)
-  const buf = new Uint8Array(2 + 22 * block)
-  const reader = stream.pipeThrough(new DecompressionStream('gzip')).getReader()
-  let first = 0,
-    base = 0,
-    filled = 0,
-    need = 2
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    let offset = 0
-    while (offset < value.length) {
-      const take = Math.min(need - filled, value.length - offset)
-      buf.set(value.subarray(offset, offset + take), filled)
-      offset += take
-      filled += take
-      if (filled < need) break
-      const n = Math.min(block, count - first),
-        u = buf[0] | (buf[1] << 8)
-      if (need === 2) {
-        if (!u || u > n || 20 * (base + u) > length) throw Error('Invalid mesh block')
-        need = 2 + 2 * n + 20 * u
-        continue
-      }
-      bases[first / block] = base
-      let idx = 0
-      for (let i = 0; i < n; i++) {
-        idx = (idx + buf[2 + i] + (buf[2 + n + i] << 8)) & 65535
-        if (idx >= u) throw Error('Invalid mesh index')
-        indices[first + i] = idx
-      }
-      // Assemble one aligned word at a time. Position words are XOR deltas.
-      for (let k = 0; k < 5; k++) {
-        let src = 2 + 2 * n + 4 * k * u,
-          dst = 5 * base + k,
-          prev = 0
-        const mask = k < 3 ? -1 : 0
-        for (let i = 0; i < u; i++, src++, dst += 5) {
-          const word = buf[src] | (buf[src + u] << 8) | (buf[src + 2 * u] << 16) | (buf[src + 3 * u] << 24)
-          words[dst] = prev = (prev & mask) ^ word
-        }
-      }
-      first += n
-      base += u
-      filled = 0
-      need = 2
-      if (typeof progress === 'function' && ((first / block) & 15) === 0) progress(20 + (54 * first) / count)
-    }
-  }
-  if (first !== count || base * 20 !== length || filled) throw Error('Incomplete mesh')
-  return { city, indices, geometry: { bases, block }, mapping }
-}
 const bar = document.querySelector('progress')
 function progress(n) {
   bar.value = n
@@ -802,10 +607,11 @@ function loadingError(
 }
 window.addEventListener('duna-lost', (e) => {
   // Until the cover closes, inline.js reports failure by observing the progress bar.
-  if ($('load').style.display !== 'none') e.stopImmediatePropagation()
+  if (!window.pairedCamera && $('load').style.display !== 'none') e.stopImmediatePropagation()
   loadingError(e, 'Lost graphics device. Reload to continue.')
 })
 city.addEventListener('webglcontextlost', () => window.dispatchEvent(new Event('duna-lost')))
+let visibleTiles
 async function loadAssets() {
   progress(19)
   const image = async (tag) => createImageBitmap(new Blob([await assetBytes(tag)], { type: 'image/jpeg' }))
@@ -813,32 +619,25 @@ async function loadAssets() {
   const cityData = cityStream()
   const mesh = Promise.all([decode('meta'), cityData, gpu]).then(([data, file, device]) => {
     meta = JSON.parse(new TextDecoder().decode(data))
+    visibleTiles = createVisibility(meta.tiles)
     return decodeCity(file, meta.count, assetsURL.cityStreamSize, device)
   })
-  const [device, day, dusk, leaves, roads, meshData] = await Promise.all([
+  const [device, surfaces, shaders, day, dusk, leaves, roads, meshData] = await Promise.all([
     gpu,
+    gpu.then(prepareMaterials),
+    gpu.then(device => compileShaders(device, wgsl, exposureWGSL)),
     image('day'),
     image('dusk'),
     decode('leaves', 8388608),
     decode('roads', 2048 * 2304 * 2),
     mesh,
   ])
-  return { device, day, dusk, leaves, roads, meta, ...meshData }
+  return { device, surfaces, shaders, day, dusk, leaves, roads, meta, ...meshData }
 }
 async function boot(assets) {
   progress(75)
   configure()
-  try {
-    if (!assets.device) throw Error('Use alternate driver')
-    renderer = await makeGPU(city, assets)
-  } catch (e) {
-    console.warn('Selecting WebGL 2', e.message)
-    renderer = await makeGL(city, assets)
-    assets.device?.destroy()
-  }
-  assets.day.close()
-  assets.dusk.close()
-  assets.city = assets.indices = assets.roads = assets.leaves = assets.mapping = null
+  renderer = await startRenderer(city, assets)
   $('metering').hidden = renderer.name !== 'WebGPU'
   $('engine').textContent = renderer.name
   root.dataset.driver = renderer.name

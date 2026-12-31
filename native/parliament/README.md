@@ -36,6 +36,12 @@ Open [the Grand Stairway](http://127.0.0.1:8765/house/Walk.html?room=stairs) or 
 
 [walk.py](walk.py) replaces the interior triangles at the beginning of the browser stream, shifts the remaining tile and actor offsets and runs the shared [mesh compressor](../pack/compact.cpp). It preserves the shipped exterior and actors. [bake.py](bake.py) rebuilds the 40 × 36 × 64 lighting grid and two reflection panoramas per room. The cameras, movement limits, photo textures and shaders stay as authored in [house](../../web/assets/budapest/play/house). Large layout changes may also need updates to those files and to the probe positions in `bake.py`.
 
+## Paired viewer
+
+The film can enter the rooms without visiting the square. The viewer decodes the beginning of the full mesh through the last room, including the rest of its 32,766-index block. Keeping the entire block preserves wireframe quantization. The standalone walk reads the full stream.
+
+The first-person feet are stored after the outdoor geometry. [walk.py](walk.py) copies their six complete blocks into a separate compressed asset for the paired viewer and records the offsets in the manifest. The `--check` command compares these blocks with the full mesh. A preview regenerates the asset and offsets together.
+
 ## Mesh format and scope
 
 [Geometry.h](../Budapest/src/Geometry.h) supplies the shared mesh primitives. [Museum.h](Museum.h) smooths curved surfaces and bakes a local light factor per vertex. [export.cpp](export.cpp) writes unindexed triangles, three 20-byte records per triangle, without a header. A Python `struct` format for each record is `<3f4b4B`. The fields are XYZ, three signed normal components scaled by 127, a signed material tag scaled by four, then red, green, blue and the light factor.

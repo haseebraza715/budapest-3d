@@ -11,14 +11,17 @@
 namespace scene {
 inline NSURL* scoreURL(){return [NSBundle.mainBundle URLForResource:@"Crossing" withExtension:@"m4a"];}
 inline NSString* shaderPath(){return [[NSBundle mainBundle] pathForResource:@"Danube" ofType:@"metal"];}
-inline std::vector<uint32_t> readFrame(Renderer& r,Flight s,id<MTLTexture> target){
+inline std::vector<uint32_t> readPixels(id<MTLCommandBuffer> cmd,id<MTLTexture> target){
     const int width=int(target.width),height=int(target.height);
-    s.matte=true;auto cmd=r.render(s,target);
     [cmd waitUntilCompleted];
     require(cmd.status==MTLCommandBufferStatusCompleted,cmd.error.localizedDescription);
     std::vector<uint32_t> image(size_t(width)*height);
     [target getBytes:image.data() bytesPerRow:width*4 fromRegion:MTLRegionMake2D(0,0,width,height) mipmapLevel:0];
     return image;
+}
+inline std::vector<uint32_t> readFrame(Renderer& r,Flight s,id<MTLTexture> target){
+    s.matte=true;
+    return readPixels(r.render(s,target),target);
 }
 inline void picture(const std::vector<uint32_t>& image,NSURL* url,int width,int height){
     auto data=CGDataProviderCreateWithData(nullptr,image.data(),image.size()*4,nullptr);
@@ -112,29 +115,44 @@ inline int batch(int argc,const char* argv[]) {
            valid,count,nViews,wall,count/wall,elapsed[count/2],elapsed[count*95/100]);
         return valid==count?0:1;
     }
-    int total=arg=="--details"?studyCount:arg=="--film"?totalFrames:(arg=="--frames"?clips*5:nViews);
-    for(int k=0;k<total;k++){@autoreleasepool {
+    const int total=arg=="--details"?studyCount:arg=="--film"?totalFrames:(arg=="--frames"?clips*5:nViews);
+    auto samplesFor=[&](int k){
+        if(arg!="--film"||width<1600)return 1;
+        const int beat=cues[cut(k)].beat;
+        return (beat==16||beat==60)?8:(beat==24||beat==6||beat==8||beat==44)?6:4;
+    };
+    // Two readback targets let Metal render the next sample while the CPU
+    // reads, blends or encodes this one. Keep submission and output in order.
+    id<MTLTexture> targets[2]={tex,r.tex(width,height,Renderer::finalColor,true)};
+    auto submit=[&](int k,int j,int slot){
         Flight s;
         if(arg=="--details")s=study(k);
-        else if(arg=="--film")s=filmFrame(k+.35f);
-        else if(arg=="--frames")s=filmFrame(example(k)+.5f);
-        else {s.select(k);s.phase=3;s.time=2;if(argc>3)s.setHour(atof(argv[3]));}
-        std::vector<uint32_t> data;
-        if(arg=="--film"){
+        else if(arg=="--film"){
             const int beat=cues[cut(k)].beat;
-            int N=(beat==16||beat==60)?8:(beat==24||beat==6||beat==8||beat==44)?6:4;
-            if(width<1600)N=1;
-            // Stratified shutter, always inside this shot.
-            float angle=(beat==16||beat==60)?.40f:.46f;
-            for(int j=0;j<N;j++){
-                auto s=filmFrame(k+.5f+angle*((j+.5f)/N-.5f));
-                auto temp=readFrame(r,s,tex);
-                if(!j){data=std::move(temp);continue;}
-                unsigned int w1=unsigned(.5f+256.f/(j+1)),w0=256-w1;
-                auto v=(uint8_t*)data.data(),z=(uint8_t*)temp.data();
-                for(size_t i=0;i<data.size()*4;i++)v[i]=(w0*v[i]+w1*z[i]+128)>>8;
-            }
-        }else data=readFrame(r,s,tex);
+            const float angle=(beat==16||beat==60)?.40f:.46f;
+            s=filmFrame(k+.5f+angle*((j+.5f)/samplesFor(k)-.5f));
+        }else if(arg=="--frames")s=filmFrame(example(k)+.5f);
+        else {s.select(k);s.phase=3;s.time=2;if(argc>3)s.setHour(atof(argv[3]));}
+        s.matte=true;
+        return r.render(s,targets[slot]);
+    };
+    int slot=0;
+    auto pending=submit(0,0,slot);
+    for(int k=0;k<total;k++){@autoreleasepool {
+        const int count=samplesFor(k);
+        std::vector<uint32_t> data;
+        for(int j=0;j<count;++j){
+            auto current=pending;
+            auto texture=targets[slot];
+            slot^=1;
+            if(j+1<count)pending=submit(k,j+1,slot);
+            else if(k+1<total)pending=submit(k+1,0,slot);
+            auto temp=readPixels(current,texture);
+            if(!j){data=std::move(temp);continue;}
+            unsigned int w1=unsigned(.5f+256.f/(j+1)),w0=256-w1;
+            auto v=(uint8_t*)data.data(),z=(uint8_t*)temp.data();
+            for(size_t i=0;i<data.size()*4;i++)v[i]=(w0*v[i]+w1*z[i]+128)>>8;
+        }
         if(arg=="--film"||arg=="--frames"){
             int n=arg=="--film"?k:example(k);
 

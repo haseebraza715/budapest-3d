@@ -465,7 +465,7 @@ if(parent!==window && new URLSearchParams(location.search).get('inline')==='1'){
   document.documentElement.setAttribute('data-inline','')
 }
 </script>
-<script src="inline.js" defer></script>
+<script src="shared/inline.js" defer></script>
 </head>
 <body>
 <canvas id="city" aria-label="Budapest in 3D. Drag to orbit, scroll to zoom, use left and right to change the view." tabindex="0"></canvas>
@@ -599,13 +599,26 @@ function icon(btn,id){btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"
 $$('[data-icon]').forEach(e=>icon(e,e.dataset.icon));
 </script>
 <!-- Classic scripts share scene state. Start the engine last. -->
-<script src="shaders.js"></script>
-<script src="reel.js"></script>
-<script src="webgpu.js"></script>
-<script src="parliament.js"></script>
-<script src="deck.js"></script>
-<script src="webgl.js"></script>
-<script src="sound.js"></script>
-<script src="trams.js"></script>
+<script src="shared/math.js"></script>
+<script src="shared/mesh.js"></script>
+<script src="shared/visibility.js"></script>
+<script src="shared/materials.js"></script>
+<script src="shared/renderer.js"></script>
+<script src="shared/trams.js"></script>
+<script src="city/shaders.js"></script>
+<script src="city/reel.js"></script>
+<script src="city/lighting.js"></script>
+<script src="city/webgpu.js"></script>
+<script src="city/parliament.js"></script>
+<script src="city/deck.js"></script>
+<script src="city/webgl.js"></script>
+<script src="city/sound.js"></script>
+<script src="city/views.js"></script>
+<script src="city/people.js"></script>
+<script src="city/simulation.js"></script>
+<script src="city/tours.js"></script>
+<script src="city/controls.js"></script>
+<script src="city/map.js"></script>
+<script src="city/compact.js"></script>
 <script src="city.js"></script>
 </body></html>

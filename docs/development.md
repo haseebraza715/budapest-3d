@@ -16,10 +16,12 @@ The [film tools](../tools/film/README.md) include the edit timeline, camera conv
 | Change | Edit | See the result |
 | --- | --- | --- |
 | Film controls and scene selection | [Viewer](../web/index.html) and [view.js](../web/assets/budapest/wire/view.js) | Refresh [the viewer](http://127.0.0.1:8000/#hill) |
-| Tram motion or the river | [Transit](../web/assets/budapest/play/trams.js), [WebGPU shaders](../web/assets/budapest/play/shaders.js) and [WebGL fallback](../web/assets/budapest/play/webgl.js) | Refresh [the city](http://127.0.0.1:8000/assets/budapest/play/city.html) |
+| Tram motion or the river | [Transit](../web/assets/budapest/play/shared/trams.js), [WebGPU shaders](../web/assets/budapest/play/city/shaders.js) and [WebGL fallback](../web/assets/budapest/play/city/webgl.js) | Refresh [the city](http://127.0.0.1:8000/assets/budapest/play/city.html) |
 | Landmark geometry | [C++ model](../native/Budapest/src/) | [Build the Mac app](../native/README.md) or [export a full-detail web preview](../native/pack/README.md) |
 | Interior geometry or baked lighting | [Room sources and light transport](../native/parliament/README.md) | Rebuild [the Parliament walk](http://127.0.0.1:8000/assets/budapest/play/house/Walk.html?room=stairs) in a separate preview directory |
 | Promenade and first-person body | [Vigadó tér](../native/vigado/README.md) | Rebuild [the river walk](http://127.0.0.1:8000/assets/budapest/play/walk/Walk.html) in a separate preview directory |
+
+Landmarks have their own C++ files, including [Parliament](../native/Budapest/src/Parliament.h), [Gellért Hill](../native/Budapest/src/Gellert.h) and [Chain Bridge](../native/Budapest/src/Bridge.h). See [City.h](../native/Budapest/src/City.h) for surrounding streets and [Danube.metal](../native/Budapest/src/Danube.metal) for native shading.
 
 The [map tools](../native/Budapest/map/README.md) turn an OpenStreetMap extract and elevation tiles into three packed maps and two headers. The C++ scene combines these with hand-built structures. The native app uses Metal. The browser reads precomputed chunks and renders with WebGPU or WebGL 2. A change to a Metal shader needs a corresponding browser edit to appear on both platforms.
 
@@ -30,6 +32,23 @@ The city, river walk and Parliament walk have separate manifests at the top of t
 - The [full-detail city](http://127.0.0.1:8000/assets/budapest/play/city.html?mesh=full) and seven rooms have comparison commands in their guides. Raw map downloads are optional because the packed maps are included.
 - The city opens in light mode. Its compressed mesh and decoder are bundled. The separate light encoder is unavailable, so new city exports use full detail.
 - The bundled river walk preserves the earlier city model used for the demo. Rebuilding it uses the newer shared buildings, people and trees.
+
+## Measure loading time
+
+Start the local server and install Playwright Core once using the [browser test setup](../tests/README.md). Run either [benchmark](../tools/benchmark.cjs) from a second terminal at the repository root.
+
+| Command | What it measures |
+| --- | --- |
+| `node tools/benchmark.cjs 8000 --first` | First entry from the film at 0.6 seconds and 8.01 seconds, then direct navigation to the default and full city. The direct tests require WebGPU. |
+| `node tools/benchmark.cjs 8000` | First entry into each scene family and five quick returns per family. Checks 12 camera poses against the film track. |
+
+Each scene family starts in a fresh Chrome context with a 1100 × 720 viewport and reduced motion. The browser process, GPU and operating system can still have warm caches. To compare two revisions, alternate the order across runs and use the median for each route. Keep the device, browser, graphics backend and canvas sizes the same.
+
+For a film shot, the timer starts at **Explore this view** after seeking finishes. For a direct city load, it starts at navigation. Both stop on the animation frame after the first scene draw is submitted. The monitor may display that frame later. The first entry also reports **bytes**, the sum of encoded resource sizes in the scene 500 ms after the sample. This excludes the parent film page and any HTTP headers.
+
+The default run reports **firstMs**, **medianReturnMs** and individual samples in **rows**. For frame times and image comparisons on macOS, use the [native benchmarks](../native/README.md#test-and-measure).
+
+When you leave 3D, the viewer stops drawing and holds one loaded scene for up to 30 seconds, or 10 seconds on a coarse pointer. Switching between the city and Parliament replaces it immediately. Hiding the tab while watching the film or comparing builds releases it early. A return after release pays the loading cost again.
 
 ## Checks and troubleshooting
 

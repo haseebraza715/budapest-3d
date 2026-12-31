@@ -49,6 +49,25 @@ app=build/Duna.app/Contents/MacOS/Duna
 
 The still arguments are the output path, viewpoint number (1–27), local hour, elapsed simulation seconds and optional rain intensity (0–1). The benchmark renders 360 offscreen 1080p frames. The live test opens a window and measures 24 frames per viewpoint after warm-up. Keep it visible. Use the reported **presented** frame rate for display performance. An inactive screen can suppress presentation timestamps or trigger a timeout.
 
+## Export a matched set of views
+
+From `native/`, the following commands render the 27 city viewpoints at a fixed hour. Each destination receives numbered PNGs. Use an empty directory for each run.
+
+```sh
+app=build/Duna.app/Contents/MacOS/Duna
+mkdir -p build/day build/night
+"$app" --tour build/day 16.8
+"$app" --tour build/night 22
+```
+
+[Renderer.h](Budapest/src/Renderer.h) prepares the materials, HDR skies and foliage textures while it builds the city and compiles shaders. It waits for the texture uploads before drawing. This overlaps startup work and can increase peak memory during loading.
+
+The renderer reuses a vertex only when its full 32-byte record matches. A shared position with a different normal, colour or material stays separate. The index buffer preserves triangle order across the main view, reflections and shadows. For the bundled city, 19,958,808 corners reference 14,554,141 vertices. The vertex and index buffers together occupy about 520 MiB after compaction, down from 609 MiB.
+
+The renderer groups static triangles by neighbourhood. Dense cells get smaller bounds so the camera, reflection and local shadow passes can skip hidden geometry. Neighbouring visible ranges still share a draw call. Foliage and clock hands include padding for animation.
+
+[Export.h](Budapest/src/Export.h) alternates two output textures. Metal can draw the next sample while the CPU reads and encodes the previous one. The second target adds about 32 MiB at 4K. The film keeps its original shutter sampling and blend order. The `--bench` command still waits for each frame, so its serial timing is separate from the speed of a PNG export.
+
 ## Assets and scope
 
 The city map extends beyond the detailed 3D area. Buildings and traffic are approximate, and boats, people, lighting and weather are simulated. The native build uses the three bundled map files and needs no download or Python setup.

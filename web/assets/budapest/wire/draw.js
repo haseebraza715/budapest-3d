@@ -130,13 +130,11 @@ function createMesh(canvas, assets, inside) {
   const detailBase = blocks.length
   let ornaments = null,
     detailCount = 0
-  function loadDetail() {
-    let raw
-    const data = makePestDetails({
-      createBuffer: ({ size }) => ({ getMappedRange: () => (raw = new ArrayBuffer(size)), unmap() {} }),
-    })
-    detailCount = data.count
-    ornaments = upload(new Float32Array(raw), null, detailCount, 5)
+  if (!inside) {
+    assets.onPest = (positions, count) => {
+      detailCount = count
+      ornaments = upload(positions, null, count, 5)
+    }
   }
   function bind(buffer) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
@@ -171,8 +169,7 @@ function createMesh(canvas, assets, inside) {
     bind(main)
     gl.uniform4f(u.actor, 0, 0, 0, 0)
     for (const [first, count] of f.tiles) range(first, count)
-    if (details) {
-      if (!ornaments) loadDetail()
+    if (details && ornaments) {
       bind(ornaments)
       range(0, detailCount, detailBase)
       bind(main)
@@ -243,11 +240,12 @@ function start(mesh, draw, inside, render) {
     scale = 1,
     clock = 22.43,
     natural = true,
-    invalid = true,
     smooth = 1
   let last = 0,
     fromFilm = null,
-    wake = true,
+    suspended = false,
+    ticket = 0,
+    submitted = 0,
     elapsed = 0,
     frames = 0,
     epoch = 0
@@ -255,6 +253,14 @@ function start(mesh, draw, inside, render) {
     ty = 0,
     ts = 1,
     aspect = 1
+  function requestDraw() {
+    if (!ticket && !suspended && !document.hidden) ticket = requestAnimationFrame(play)
+  }
+  function suspend() {
+    suspended = true
+    cancelAnimationFrame(ticket)
+    ticket = 0
+  }
   function select(view, hr, pose = null) {
     if (inside) {
       const [id, x, z, a, p, fy] = rooms[view]
@@ -277,9 +283,10 @@ function start(mesh, draw, inside, render) {
     key = view
     clock = hr
     elapsed = 0
-    invalid = true
-    last = 0
+    last = frames = epoch = 0
+    suspended = false
     fromFilm = pose
+    requestDraw()
   }
   function size() {
     const vertical = innerHeight > innerWidth * 0.94
@@ -294,7 +301,6 @@ function start(mesh, draw, inside, render) {
     if (city.width !== w || city.height !== h || mesh.width !== w || mesh.height !== h) {
       city.width = mesh.width = w
       city.height = mesh.height = h
-      invalid = true
     }
   }
   function look(x, y, s) {
@@ -305,7 +311,7 @@ function start(mesh, draw, inside, render) {
     )
     ty = clamp(ty + y, -0.62, 0.75)
     ts = clamp(ts * s, 0.44, 1.66)
-    invalid = true
+    requestDraw()
   }
   function pose(dt) {
     hour = clock
@@ -361,16 +367,16 @@ function start(mesh, draw, inside, render) {
     return frame(dt)
   }
   function failure() {
-    wake = false
+    suspend()
     host.dispatchEvent(new Event('scene-failed'))
   }
   function play(now) {
-    if (!wake) return
-    requestAnimationFrame(play)
-    if (document.hidden || !key) return
-    if (last && now - last < 1000 / (handset ? 28 : 40) - 1) return
-    if (!invalid && !natural && !inside) return
-    if (!invalid && !natural && inside && frames > 6) return
+    ticket = 0
+    if (suspended || document.hidden || !key) return
+    // Allow one frame to render while the next is encoded. Never queue a
+    // backlog of stale camera positions when the GPU falls behind.
+    const limit = handset ? 28 : render.flushed ? 60 : 40
+    if (submitted >= 2 || (last && now - last < 1000 / limit - 1)) return requestDraw()
     const dt = last ? Math.min(0.08, (now - last) / 1000) : 0.025
     if (natural) elapsed += dt
     last = now
@@ -378,19 +384,23 @@ function start(mesh, draw, inside, render) {
       size()
       const f = pose(dt)
       render.draw(f)
+      if (render.flushed) {
+        submitted++
+        render.flushed().then(() => submitted--, failure)
+      }
       draw(f, !inside && render.name === 'WebGPU' && ['dome', 'danube', 'arcade'].includes(key))
-      frames++
-      invalid = Math.abs(tx - dx) + Math.abs(ty - dy) + Math.abs(ts - scale) > 0.0001
-      if (!epoch) epoch = now
-      if (now - epoch > 1600) {
-        const fps = (1000 * frames) / (now - epoch)
-        host.dataset.fps = Math.round(fps)
-        if (natural && fps < 20 && smooth > 0.7) {
-          smooth *= 0.85
-          invalid = true
+      const moving = Math.abs(tx - dx) + Math.abs(ty - dy) + Math.abs(ts - scale) > 0.0001
+      if (natural || moving || (render.settled && !render.settled())) requestDraw()
+      if (natural) {
+        if (!epoch) epoch = now
+        frames++
+        if (now - epoch > 1600) {
+          const fps = (1000 * frames) / (now - epoch)
+          host.dataset.fps = Math.round(fps)
+          if (fps < 20 && smooth > 0.7) smooth *= 0.85
+          frames = 0
+          epoch = now
         }
-        frames = 0
-        epoch = now
       }
       if (!host.dataset.ready) {
         host.dataset.ready = render.name
@@ -401,35 +411,25 @@ function start(mesh, draw, inside, render) {
       failure()
     }
   }
-  addEventListener('resize', () => {
-    invalid = true
-  })
+  addEventListener('resize', requestDraw)
+  document.addEventListener('visibilitychange', requestDraw)
   addEventListener('duna-lost', failure, { once: true })
   mesh.addEventListener('webglcontextlost', failure, { once: true })
-  addEventListener(
-    'pagehide',
-    () => {
-      wake = false
-    },
-    { once: true }
-  )
+  addEventListener('pagehide', suspend, { once: true })
   window.pairedCamera = {
     select,
     look,
+    suspend,
     setLight(v) {
       clock = v
-      invalid = true
+      requestDraw()
     },
     animate(v) {
       natural = v
-      last = 0
-      invalid = true
-    },
-    dispose() {
-      wake = false
+      last = frames = epoch = 0
+      requestDraw()
     },
   }
   natural = host.dataset.moving === 'true'
   select(host.dataset.view, +host.dataset.hour, host.dataset.pose ? JSON.parse(host.dataset.pose) : null)
-  requestAnimationFrame(play)
 }

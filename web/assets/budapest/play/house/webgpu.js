@@ -1,77 +1,3 @@
-// WebGPU device, textures, pipelines and frame submission.
-// One colour and one normal image per surface, just like the native renderer.
-async function createMaterials(device, art) {
-  const N = 512,
-    levels = 8,
-    count = 24 + plateCount,
-    usage = GPUTextureUsage
-  const T = device.createTexture({
-    size: [N, N, count],
-    format: 'rgba8unorm',
-    usage: usage.COPY_DST | usage.TEXTURE_BINDING,
-    mipLevelCount: levels,
-  })
-  const c = document.createElement('canvas')
-  c.width = c.height = N
-  const ctx = c.getContext('2d', { willReadFrequently: true })
-  const images = await Promise.all(
-    Array.from({ length: 24 }, async (_, i) =>
-      createImageBitmap(new Blob([await assetBytes('map' + i)], { type: 'image/jpeg' }), {
-        colorSpaceConversion: 'none',
-      })
-    )
-  )
-  for (let layer = 0; layer < count; layer++) {
-    let raw
-    if (layer >= 24) raw = readPlate(art, layer - 24)
-    else {
-      const img = images[layer]
-      ctx.drawImage(img, 0, 0, N, N)
-      img.close()
-      raw = ctx.getImageData(0, 0, N, N).data
-    }
-    if ((layer < 24 && layer % 2 === 0) || [36, 38, 41].includes(layer)) {
-      let sums = [0, 0, 0]
-      for (let j = 0; j < raw.length; j += 4) {
-        sums[0] += raw[j]
-        sums[1] += raw[j + 1]
-        sums[2] += raw[j + 2]
-      }
-      const gain = sums.map((x) => (127.5 * N * N) / Math.max(x, 1))
-      for (let j = 0; j < raw.length; j += 4) {
-        raw[j] *= gain[0]
-        raw[j + 1] *= gain[1]
-        raw[j + 2] *= gain[2]
-      }
-    }
-    let size = N,
-      src = new Uint8Array(raw.buffer)
-    for (let m = 0; m < levels; m++) {
-      device.queue.writeTexture(
-        { texture: T, mipLevel: m, origin: [0, 0, layer] },
-        src,
-        { bytesPerRow: 4 * size },
-        [size, size, 1]
-      )
-      const next = new Uint8Array(size * size)
-      for (let y = 0, o = 0; y < size; y += 2)
-        for (let x = 0; x < size * 4; x += 8) {
-          const index = y * size * 4 + x
-          for (let j = 0; j < 4; ++j) {
-            const a = index + j,
-              b = a + size * 4
-            next[o++] = (src[a] + src[b] + src[a + 4] + src[b + 4] + 2) >> 2
-          }
-        }
-      size >>= 1
-      src = next
-    }
-  }
-
-  return T.createView({ dimension: '2d-array' })
-}
-
-// Duna | native WebGPU. One city mesh drives the direct, mirrored and sun views.
 async function openGPU() {
   if (query.has('gl') || !navigator.gpu) return null
   const adapter = await navigator.gpu.requestAdapter({
@@ -134,13 +60,9 @@ async function makeGPU(canvas, assets) {
     D.queue.copyExternalImageToTexture({ source: src }, { texture: t }, [src.width, src.height])
     return t.createView()
   }
-  // Per-room visibility, two diffuse transfers and a pair of local
-  // environment maps. Decode alongside surface preparation.
-  const [surfaces, volume, panoramas] = await Promise.all([
-    createMaterials(D, assets.art),
-    decode('field', 120 * 36 * 448 * 4),
-    decode('reflectionData', 384 * 192 * 14 * 4),
-  ])
+  if (assets.probes.error) throw assets.probes.error
+  const [volume, panoramas] = assets.probes
+  const { surfaces } = assets
   function fieldTexture(data) {
     const size = [120, 36, 448]
     const t = D.createTexture({
@@ -235,14 +157,7 @@ async function makeGPU(canvas, assets) {
     ]),
     sun = bg(binds2, [sunMap, sunSampler])
   const placeholder = bg(binds3, [clear])
-  const module = D.createShaderModule({
-    code: handset ? wgsl.replace('if(f.counts.y<0.){return roomShade(in,d,n,dist,frag);}', '') : wgsl,
-  })
-  const errors = (await module.getCompilationInfo()).messages.filter((m) => m.type === 'error')
-  if (errors.length) throw Error(errors.map((m) => m.lineNum + ' / ' + m.message).join('\n'))
-  const sensor = D.createShaderModule({ code: exposureWGSL })
-  const diagnostics = (await sensor.getCompilationInfo()).messages.filter((m) => m.type === 'error')
-  if (diagnostics.length) throw Error(diagnostics.map((m) => m.lineNum + ' sensor / ' + m.message).join('\n'))
+  const [module, sensor] = assets.shaders.modules
   const meter = D.createBuffer({ size: 16, usage: VB.STORAGE })
   const settings = D.createBuffer({ size: 16, usage: VB.UNIFORM | VB.COPY_DST })
   const read = D.createComputePipeline({ layout: 'auto', compute: { module: sensor, entryPoint: 'adapt' } })

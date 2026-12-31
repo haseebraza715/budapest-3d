@@ -909,7 +909,7 @@ function addInnerOrder(rod, bar) {
 
 // Kossuth Lajos tér and the Pest quay, in the local grid of Parliament.h.
 // The same mesh is rendered in both the camera and reflected views.
-function makePestDetails(D) {
+function makePestDetails(D, onPest) {
   const raw = new ArrayBuffer(20 * 3 * 288000),
     v = new Float32Array(raw),
     b = new Uint8Array(raw)
@@ -1194,6 +1194,8 @@ function makePestDetails(D) {
   const vertices = D.createBuffer({ size: count * 20, usage: GPUBufferUsage.VERTEX, mappedAtCreation: true })
   new Uint8Array(vertices.getMappedRange()).set(b.subarray(0, count * 20))
   vertices.unmap()
+  // The wire pass can consume the same positions before we release the CPU copy.
+  onPest?.(v, count)
   return { count, wideCount, vertices }
 }
 

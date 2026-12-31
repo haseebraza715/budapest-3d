@@ -64,14 +64,6 @@ def preview(dest, script, new, files):
     # safely fall back to the original light mesh, even for one frame.
     assets.update(new, compact=[], compactVertices=0)
     script = script[:start] + json.dumps(assets, indent=2) + script[end:]
-    for pattern, replacement in (
-        (r"const compactCity\s*=[^;\n]+;?", "const compactCity = false;"),
-        (r"toggle\.hidden\s*=\s*false;?", "toggle.hidden = true;"),
-    ):
-        script, count = re.subn(pattern, replacement, script)
-        if count != 1:
-            raise SystemExit("Unexpected mesh selector in city.js. Update web.py before staging.")
-
     shutil.copytree(WEB, dest)
     for name, data in files.items():
         (dest / PLAY / name).write_bytes(data)

@@ -46,7 +46,8 @@ template<class Fn>inline void placed(Mesh& m,geo::Placement t,Fn builder){
 }
 inline void buildCity(Mesh& m){
     using namespace geo;
-    m.v.reserve(17600000);
+    // The full city has just under 20 million corners before indexing.
+    m.v.reserve(20000000);
     urban::baseMap(m);urban::blocks(m);urban::tracks(m);urban::platforms(m);
     Mesh local;
     buildCastle(local);

@@ -62,7 +62,8 @@ let mode = '',
     views.findIndex((v) => v[0] === opening)
   ),
   child,
-  timeout
+  timeout,
+  releaseTimer
 let moving = !matchMedia('(prefers-reduced-motion: reduce)').matches
 const camera = () => child?.contentWindow?.pairedCamera
 function vertical() {
@@ -92,21 +93,32 @@ function images(id) {
   $('grid').src = base + 'wire/' + id + '-lines.webp'
 }
 function stop() {
+  clearTimeout(releaseTimer)
   clearTimeout(timeout)
   if (child) {
-    camera()?.dispose()
+    camera()?.suspend()
     child.remove()
     child = null
   }
   $('loading').hidden = true
   $('error').hidden = true
 }
+// Only keep the last ready renderer. A change of scene family replaces it
+// immediately. Background tabs and phones release the GPU buffers sooner.
+function park() {
+  const view = camera()
+  if (!view || !child.dataset.ready || document.hidden) return stop()
+  view.suspend()
+  clearTimeout(releaseTimer)
+  releaseTimer = setTimeout(stop, matchMedia('(pointer: coarse)').matches ? 10000 : 30000)
+}
 function failed(el) {
   if (el !== child) return
   stop()
-  $('error').hidden = false
+  $('error').hidden = mode !== 'live'
 }
 function change(i, refresh = false, pose = null) {
+  clearTimeout(releaseTimer)
   entryPose = pose
   index = (i + views.length) % views.length
   const [id, , defaultHour] = views[index],
@@ -121,6 +133,7 @@ function change(i, refresh = false, pose = null) {
   $('hint').textContent = 'Drag to ' + (indoors ? 'look around' : 'rotate') + '. Pinch or scroll to zoom.'
   history.replaceState(null, '', '#' + id)
   if (child) {
+    $('pictures').hidden = true
     child.dataset.view = id
     if (pose) child.dataset.pose = JSON.stringify(pose)
     else delete child.dataset.pose
@@ -195,7 +208,8 @@ function show(next, pose = null) {
   if (next === mode) return
   if (next !== 'film') film.pause()
   $('compare').hidden = true
-  if (next !== 'live') stop()
+  if (mode === 'live') park()
+  $('mount').hidden = next !== 'live'
   mode = next
   document.body.dataset.mode = mode
   for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.tab === mode)
@@ -364,7 +378,10 @@ control.onkeydown = (e) => {
 }
 control.ondblclick = () => $('reset').click()
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) film.pause()
+  if (document.hidden) {
+    film.pause()
+    if (mode !== 'live') stop()
+  }
 })
 window.addEventListener('pagehide', () => {
   film.pause()
