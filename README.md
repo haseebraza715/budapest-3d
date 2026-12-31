@@ -1,14 +1,49 @@
 # Budapest in 3D
 
-Explore Budapest from Gellért Hill, follow Tram 2 along the Danube or step inside Parliament. Pause the film and take over the camera to see the city and its wireframe move together.
+I built central Budapest in C++. Pause the film at any frame and take over the camera.
 
-**[Play the film](https://haseebraza715.github.io/budapest-wireframe.html#film)** · [Explore the city](https://haseebraza715.github.io/assets/budapest/play/city.html) · [How I built it](https://haseebraza715.github.io/budapest.html)
+**[Play the film](https://haseebraza715.github.io/budapest-wireframe.html#film)** · [Open the city](https://haseebraza715.github.io/assets/budapest/play/city.html) · [Run locally](#run-locally)
 
-[![Daylight over Budapest from Gellért Hill. The Danube runs between Buda Castle on the left and Pest on the right.](docs/images/gellert.webp)](https://haseebraza715.github.io/budapest-wireframe.html#hill)
+[![Play the film. Parliament at night beside the wireframe of the same shot.](web/assets/budapest/wire/film.webp)](https://haseebraza715.github.io/budapest-wireframe.html#film)
+
+At **0:08**, choose **Explore this view**. Drag the wireframe on the right to look around Parliament's Grand Stairway on the left. On a phone in portrait, the views stack. Choose **Film** to resume where you paused.
+
+## Seven versions of Parliament
+
+Look at the windows under the arches. In the first model the glass sat almost flush with the wall. I moved it back, added stone trim and changed where the light falls.
+
+| [First model](https://haseebraza715.github.io/budapest-wireframe.html#builds-1-1) | [Final model](https://haseebraza715.github.io/budapest-wireframe.html#builds-7-1) |
+| --- | --- |
+| [![Early riverside façade with shallow windows](web/assets/budapest/wire/1-lit.webp)](https://haseebraza715.github.io/budapest-wireframe.html#builds-1-1) | [![Recessed windows and individually lit arches on the same façade](web/assets/budapest/wire/19-lit.webp)](https://haseebraza715.github.io/budapest-wireframe.html#builds-7-1) |
+
+<details>
+<summary>Compare the wireframes</summary>
+
+| [170,638 triangles](https://haseebraza715.github.io/budapest-wireframe.html#builds-1-1) | [557,893 triangles](https://haseebraza715.github.io/budapest-wireframe.html#builds-7-1) |
+| --- | --- |
+| [![Wireframe of the first arcade](web/assets/budapest/wire/1-lines.webp)](https://haseebraza715.github.io/budapest-wireframe.html#builds-1-1) | [![Denser mesh around the arches and stonework](web/assets/budapest/wire/19-lines.webp)](https://haseebraza715.github.io/budapest-wireframe.html#builds-7-1) |
+
+</details>
+
+Drag through all seven versions at the [arcade](https://haseebraza715.github.io/budapest-wireframe.html#builds-1-1), [dome](https://haseebraza715.github.io/budapest-wireframe.html#builds-1-0) or [riverbank](https://haseebraza715.github.io/budapest-wireframe.html#builds-1-2). The slider uses stills from each version. The 3D view opens the latest model.
+
+## Start on Gellért Hill
+
+[![Open the city from Gellért Hill, looking down the Danube toward Buda Castle and Pest.](docs/images/gellert.webp)](https://haseebraza715.github.io/assets/budapest/play/city.html)
+
+Ride [Tram 2](https://haseebraza715.github.io/assets/budapest/play/city.html?tram=2) along the Danube or take [Tram 4](https://haseebraza715.github.io/assets/budapest/play/city.html?tram=4) or [Tram 6](https://haseebraza715.github.io/assets/budapest/play/city.html?tram=6) around the Grand Boulevard. To explore on foot, open [Vigadó tér](https://haseebraza715.github.io/assets/budapest/play/walk/Walk.html) or [Parliament](https://haseebraza715.github.io/assets/budapest/play/house/Walk.html?room=stairs) and use **W A S D**.
+
+Pick a picture to open its 3D view. Pinch or scroll to zoom, or move the clock to change the light.
+
+| [Tram 2](https://haseebraza715.github.io/budapest-wireframe.html#tram) | [Chain Bridge](https://haseebraza715.github.io/budapest-wireframe.html#bridge) |
+| :---: | :---: |
+| [![Yellow tram at a stop on the Pest bank](docs/images/tram.webp)](https://haseebraza715.github.io/budapest-wireframe.html#tram) | [![Chain Bridge and Buda Castle across the water](docs/images/chain-bridge.webp)](https://haseebraza715.github.io/budapest-wireframe.html#bridge) |
+| **[Grand Stairway](https://haseebraza715.github.io/budapest-wireframe.html#stairs)** | **[Dome Hall](https://haseebraza715.github.io/budapest-wireframe.html#hall)** |
+| [![Red carpet and gold ceiling inside Parliament](docs/images/staircase.webp)](https://haseebraza715.github.io/budapest-wireframe.html#stairs) | [![Looking up at the ribs of the dome](docs/images/dome.webp)](https://haseebraza715.github.io/budapest-wireframe.html#hall) |
 
 ## Run locally
 
-You need Python 3.9+ and a browser with WebGL 2. The viewer uses WebGPU when available. The film, maps and meshes are included, so you can run it offline after downloading the project.
+You'll need Python 3.9 or newer and a browser with WebGL 2. The download includes the film and models, about 330 MB in all. After that you can run it offline.
 
 ```sh
 git clone --depth 1 https://github.com/haseebraza715/budapest-3d.git
@@ -16,61 +51,57 @@ cd budapest-3d
 python3 run.py --open
 ```
 
-On Windows use `py -3 run.py --open`. You can also [download the ZIP](https://github.com/haseebraza715/budapest-3d/archive/refs/heads/main.zip) and run the last command inside the extracted folder. Allow about 330 MB for the download.
+Open [the film](http://127.0.0.1:8000/#film) or [the full city model](http://127.0.0.1:8000/assets/budapest/play/city.html?mesh=full). Press **Ctrl+C** in the terminal to stop the server.
 
-With the server running, open [the film](http://127.0.0.1:8000/#film), [the city](http://127.0.0.1:8000/assets/budapest/play/city.html) or [a walk inside Parliament](http://127.0.0.1:8000/assets/budapest/play/house/Walk.html?room=stairs). Press **Ctrl+C** in the terminal to stop. If port 8000 is busy, use `python3 run.py --port 0 --open`.
+<details>
+<summary>Windows, ZIP download or a busy port</summary>
 
-## Try the film at 0:08
+You can [download the ZIP](https://github.com/haseebraza715/budapest-3d/archive/refs/heads/main.zip) instead of cloning. Extract it and open a terminal in the folder that contains `run.py`. On Windows run `py -3 run.py --open`. On macOS or Linux run `python3 run.py --open`.
 
-At eight seconds, choose **Explore this view**. The camera starts at the exact position recorded for frame 240, looking up at the ceiling of the Grand Stairway. The shaded view is on the left and the wireframe is on the right. On a phone in portrait, the two views stack.
+If port 8000 is busy, add `--port 0` and use the address the server prints.
 
-[![Night view of the Hungarian Parliament, with the finished render on the left and a matching green wireframe on the right. Play the interactive film.](web/assets/budapest/wire/film.webp)](https://haseebraza715.github.io/budapest-wireframe.html#film)
+</details>
 
-**Drag** to look around. **Scroll or pinch** to zoom. Move the clock to change the light. Choose **Reset** to recover the original framing or **Film** to return to the same moment.
+<details>
+<summary>Build the native Mac app</summary>
 
-## Pick a place
-
-| [Tram 2 on the Pest bank](https://haseebraza715.github.io/budapest-wireframe.html#tram) | [Chain Bridge](https://haseebraza715.github.io/budapest-wireframe.html#bridge) |
-| --- | --- |
-| [![Yellow Tram 2 passing the riverfront stop](docs/images/tram.webp)](https://haseebraza715.github.io/budapest-wireframe.html#tram) | [![Chain Bridge and Buda Castle across the water](docs/images/chain-bridge.webp)](https://haseebraza715.github.io/budapest-wireframe.html#bridge) |
-| **[Grand Stairway](https://haseebraza715.github.io/budapest-wireframe.html#stairs)** | **[Dome Hall](https://haseebraza715.github.io/budapest-wireframe.html#hall)** |
-| [![The red carpet and gold ceiling of the Grand Stairway](docs/images/staircase.webp)](https://haseebraza715.github.io/budapest-wireframe.html#stairs) | [![Looking straight up at the ribs of the dome](docs/images/dome.webp)](https://haseebraza715.github.io/budapest-wireframe.html#hall) |
-
-For a street-level view, try [Vigadó tér](https://haseebraza715.github.io/assets/budapest/play/walk/Walk.html) or [a walk inside Parliament](https://haseebraza715.github.io/assets/budapest/play/house/Walk.html?room=stairs). On a keyboard, use **W A S D** to move.
-
-## Seven versions of Parliament
-
-The first version had 170,638 triangles. In the final model there are 557,893. The easiest place to see the difference is under the arches. I moved the windows back into the wall, added stone trim and changed where each lamp casts light.
-
-[![Seven stages of the façade, from the first flat windows to the illuminated dome. Click to compare the stages.](docs/images/iterations.gif)](https://haseebraza715.github.io/budapest-wireframe.html#builds-1-1)
-
-[Compare the seven builds](https://haseebraza715.github.io/budapest-wireframe.html#builds-1-1) from three fixed angles. These are paired stills from the original models. The live viewer always opens the latest geometry.
-
-## How the city is built
-
-The street plan starts with 14,855 building footprints. C++ generates the city blocks and individual landmarks such as [Parliament](native/Budapest/src/Parliament.h), [Chain Bridge](native/Budapest/src/Bridge.h) and [Gellért Hill](native/Budapest/src/Gellert.h). The Mac app draws the scene with Metal. The browser streams an exported mesh and animates the traffic, boats and people locally.
-
-| If you want to… | Start here |
-| --- | --- |
-| Follow a film frame into the 3D viewer | [Frame 240 walkthrough](docs/development.md#trace-one-frame) · [Film timeline](tools/film/README.md) |
-| Change a camera, tram route or material | [Browser source guide](web/README.md) |
-| Trace the streets back to the data | [Map generator](native/Budapest/map/README.md) |
-| Rebuild the meshes | [City](native/pack/README.md) · [Parliament](native/parliament/README.md) · [Vigadó tér](native/vigado/README.md) |
-| Check a change | [Tests](tests/README.md) · [Browser timings](docs/development.md#measure-loading-time) · [Metal benchmarks](native/README.md#test-and-measure) |
-
-The [development guide](docs/development.md#what-can-be-rebuilt) records which parts can be regenerated, including the full-detail city. The light mesh is bundled with its decoder. The original light encoder and the film’s source frame pairs are separate.
-
-## Build the Mac app
-
-The native version uses C++20, Objective-C++ and Metal. On a Metal-capable Mac with macOS 14 or newer and the Xcode Command Line Tools, run these from the repository root.
+The [Mac app](native/README.md) draws the city with Metal. You'll need macOS 14 or newer and the Xcode Command Line Tools. Run these commands from the repository root.
 
 ```sh
 zsh native/native.zsh
 open native/build/Duna.app
 ```
 
-Press **M** for the 27 viewpoints, **G** for the map and **H** for shortcuts. See the [Mac guide](native/README.md) for still export, controls and benchmarks. The paired film viewer and the two walks run in the browser.
+Press **M** for the 27 viewpoints, **G** for the map and **H** for shortcuts. Use the browser for the film and both walks.
 
-## Credits and licensing
+</details>
 
-The original source code is [MIT licensed](LICENSE). The maps, textures, recordings and renders have separate terms in [Sources and credits](CREDITS.md). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Weather, traffic and tram service are simulated.
+## Inside frame 240
+
+I saved the camera position for every frame. At 30 frames per second, eight seconds into the film is frame 240. You can print its coordinates from the project folder.
+
+```sh
+python3 tools/film/timeline.py --frame 240
+```
+
+The [viewer](web/assets/budapest/wire/view.js) looks up frame 240 in the [camera track](web/assets/budapest/wire/cameras.json) and draws the [Grand Stairway](native/parliament/rooms/Stairs.h) twice. The second pass draws only the [triangle edges](web/assets/budapest/wire/draw.js). Both views share one camera.
+
+[How I built Budapest in 3D](https://haseebraza715.github.io/budapest.html)
+
+<details>
+<summary>Change a building, a tram route or a camera</summary>
+
+The [map generator](native/Budapest/map/README.md) starts with 14,855 building footprints. [Parliament](native/Budapest/src/Parliament.h), [Chain Bridge](native/Budapest/src/Bridge.h) and [Gellért Hill](native/Budapest/src/Gellert.h) have their own C++ models. The [browser](web/README.md) loads the exported geometry and draws it with WebGPU or WebGL 2.
+
+- [Follow frame 240 through the code](docs/development.md#trace-one-frame) or [edit the film timeline](tools/film/README.md).
+- [Change tram motion](web/assets/budapest/play/shared/trams.js) or [edit a city view](web/assets/budapest/play/city/views.js).
+- Rebuild [the city](native/pack/README.md), [Parliament](native/parliament/README.md) or [Vigadó tér](native/vigado/README.md).
+- [Run the tests](tests/README.md), [time browser loads](docs/development.md#measure-loading-time) or [measure Metal frame times](native/README.md#test-and-measure).
+
+You can [rebuild the full city](docs/development.md#what-can-be-rebuilt). The smaller model comes with its decoder. The original encoder and the source frames for recutting the film are separate.
+
+</details>
+
+## Credits
+
+The [MIT license](LICENSE) covers the original code. See [sources and credits](CREDITS.md) for the maps, textures, recordings and renders. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Weather, traffic and tram service are simulated.
